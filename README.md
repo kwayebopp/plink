@@ -36,6 +36,7 @@ You also need [SuperCollider](https://supercollider.github.io) with the SuperDir
 exe/cyclone                     # REPL
 exe/cyclone --watch song.rb     # evaluate song.rb on every save; live-code from any editor
 exe/cyclone --cps 0.6 --port 57120 --host 127.0.0.1
+exe/cyclone --latency 0.3       # send events further ahead if SuperCollider prints "late"
 exe/cyclone --no-boot           # don't start SuperCollider; use a SuperDirt you run yourself
 ```
 

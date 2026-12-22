@@ -16,12 +16,14 @@ require "optparse"
 require "cyclone/repl"
 require "cyclone/boot"
 
-opts = { host: "127.0.0.1", port: 57_120, cps: 0.5, watch: false, repl: true, boot: true, boot_timeout: 90 }
+opts = { host: "127.0.0.1", port: 57_120, cps: 0.5, watch: false, repl: true, boot: true, boot_timeout: 90,
+         latency: 0.2 }
 OptionParser.new do |o|
   o.banner = "usage: cyclone [options] [file.rb ...]"
   o.on("--host HOST", "SuperDirt host (127.0.0.1)") { opts[:host] = it }
   o.on("--port PORT", Integer, "SuperDirt port (57120)") { opts[:port] = it }
   o.on("--cps CPS", Float, "cycles per second (0.5)") { opts[:cps] = it }
+  o.on("--latency SECONDS", Float, "how far ahead events are sent (0.2)") { opts[:latency] = it }
   o.on("-w", "--watch", "re-evaluate files when they change") { opts[:watch] = true }
   o.on("--no-repl", "don't start the REPL (with --watch)") { opts[:repl] = false }
   o.on("--[no-]boot", "start SuperCollider + SuperDirt if not running (default: yes)") { opts[:boot] = it }
@@ -76,6 +78,7 @@ boot_superdirt(opts)
 
 Cyclone::REPL.scheduler = Cyclone::Scheduler.new(
   clock: Cyclone::Clock.new(cps: opts[:cps]),
+  latency: opts[:latency],
   outputs: [Cyclone::SuperDirt.new(host: opts[:host], port: opts[:port])]
 )
 main = Cyclone::REPL.install

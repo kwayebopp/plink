@@ -49,7 +49,7 @@ module Cyclone
     attr_reader :clock, :slots, :outputs
     attr_accessor :interval, :lookahead, :latency
 
-    def initialize(clock: Clock.new, interval: 0.05, lookahead: 0.1, latency: 0.1, outputs: [])
+    def initialize(clock: Clock.new, interval: 0.05, lookahead: 0.1, latency: 0.2, outputs: [])
       @clock = clock
       @interval = interval
       @lookahead = lookahead
