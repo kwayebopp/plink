@@ -44,7 +44,10 @@ module Plink
   # Queries the playing patterns ahead of time and hands each onset to an
   # output (e.g. SuperDirt), with its exact (wall clock) time.
   class Scheduler
-    Slot = Struct.new(:pattern, :good, :muted, :error)
+    # +history+ holds the slot's earlier patterns, newest last. If the current
+    # pattern raises while playing, the slot goes back to the previous one.
+    Slot = Struct.new(:pattern, :history, :muted)
+    HISTORY = 8
 
     attr_reader :clock, :slots, :outputs
     attr_accessor :interval, :lookahead, :latency
@@ -69,15 +72,19 @@ module Plink
     end
 
     # Sets the pattern for slot +id+. Returns the pattern. Raises if the
-    # pattern fails when queried, so the old one keeps playing.
+    # pattern fails when queried, so the old one keeps playing. The old
+    # pattern is kept in the slot's history, to fall back on if the new one
+    # fails later while playing.
     def set(id, pattern)
       pattern = Plink.reify(pattern)
       pattern.query_span(0, 1, propagate_exceptions: true) # fail fast, at eval time
       @lock.synchronize do
-        slot = (@slots[id] ||= Slot.new)
+        slot = (@slots[id] ||= Slot.new(nil, []))
+        if slot.pattern
+          slot.history.push(slot.pattern)
+          slot.history.shift while slot.history.size > HISTORY
+        end
         slot.pattern = pattern
-        slot.good = pattern
-        slot.error = nil
       end
       pattern
     end
@@ -148,19 +155,27 @@ module Plink
 
     private
 
+    # The slot's haps for [from, to). If its pattern raises, the slot goes
+    # back to its previous pattern and plays that for the same span (no gap,
+    # and nothing of the failed query was sent). Other slots are untouched.
+    # With no earlier pattern left, the slot stops.
     def query_slot(id, slot, from, to)
-      slot.pattern.query_span(rational(from), rational(to), propagate_exceptions: true)
+      pattern = slot.pattern
+      pattern.query_span(rational(from), rational(to), propagate_exceptions: true)
     rescue StandardError => e
-      unless slot.error
-        Plink.log_error(e, id)
-        slot.error = e
+      fell_back = @lock.synchronize do
+        # If the slot got a new pattern meanwhile, play that one instead.
+        next :replaced unless slot.pattern.equal?(pattern)
+
+        slot.pattern = slot.history.pop
+        @slots.delete(id) if slot.pattern.nil? && @slots[id].equal?(slot)
+        !slot.pattern.nil?
       end
-      if slot.pattern.equal?(slot.good)
-        []
-      else
-        slot.pattern = slot.good
-        retry
-      end
+      what = "#{e.class}: #{e.message}"
+      Plink.logger.error("#{id} failed: #{what}; back to its previous pattern") if fell_back == true
+      return [].tap { Plink.logger.error("#{id} stopped: #{what}") } unless fell_back
+
+      retry
     end
 
     # Floats to exact rationals, snapped to a fine grid so spans join exactly.

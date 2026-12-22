@@ -69,7 +69,7 @@ In the REPL:
 | `fn(:wob) { \|p\| p.lpf(sine.range(300, 3000).slow(4)) }` | define a new function: `.wob`, `wob` |
 | `q` | quit |
 
-If a pattern has an error, Plink prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern starts failing later on, Plink falls back to the last good pattern in that slot.
+If a pattern has an error, Plink prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern passes that check but fails on a later cycle, only its slot changes: it goes back to its previous pattern for the same cycle, so there's no gap, and Plink logs `d1 failed: …; back to its previous pattern`. Each slot remembers its last 8 patterns. A slot with no earlier pattern stops. `hush` clears the history.
 
 Some mistakes don't raise an error but would play wrong or silently, so Plink warns about them once when you enter the line:
 

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
+require "stringio"
 
 class OSCTest < Minitest::Test
   OSC = Plink::OSC
@@ -105,14 +106,76 @@ class SchedulerTest < Minitest::Test
     assert_equal ["bd"], @events.map { it.value[:s] }.uniq
   end
 
-  def test_runtime_error_falls_back_to_last_good_pattern
-    Plink.logger = Logger.new(File::NULL)
-    @sched.set(:d1, s("bd"))
-    late_bomb = Plink::Pattern.new { |st| st.span.begin >= 1 ? raise("boom") : s("sn").query(st) }
-    @sched.slots[:d1].pattern = late_bomb
-    @sched.tick(0.0)
-    run_for(3.0)
-    assert_includes @events.map { it.value[:s] }, "bd"
+  # Plays +sound+ until cycle +from+, then raises: passes the check at set
+  # time, fails while playing.
+  def bomb(sound, from: 1)
+    Plink::Pattern.new { |st| st.span.begin >= from ? raise("boom") : s(sound).query(st) }
+  end
+
+  def capture_log
+    old = Plink.instance_variable_get(:@logger)
+    out = StringIO.new
+    Plink.logger = Logger.new(out).tap { |l| l.formatter = proc { |*, m| "#{m}\n" } }
+    yield
+    out.string.lines.map(&:chomp)
+  ensure
+    Plink.logger = old
+  end
+
+  def sounds_by_cycle(id = :d1) = @events.select { it.id == id }.map { [it.cycle, it.value[:s]] }
+
+  def test_pattern_failing_later_falls_back_to_previous_one_without_a_gap
+    log = capture_log do
+      @sched.set(:d1, s("bd"))
+      @sched.set(:d1, bomb("sn"))
+      @sched.set(:d2, s("hh"))
+      @sched.tick(0.0)
+      run_for(3.0)
+    end
+    assert_equal [[0.0, "sn"], [1.0, "bd"], [2.0, "bd"]], sounds_by_cycle(:d1)
+    assert_equal [[0.0, "hh"], [1.0, "hh"], [2.0, "hh"]], sounds_by_cycle(:d2), "other slots are untouched"
+    assert_equal ["d1 failed: RuntimeError: boom; back to its previous pattern"], log
+  end
+
+  def test_falls_back_through_several_failing_patterns
+    capture_log do
+      @sched.set(:d1, s("bd"))
+      @sched.set(:d1, bomb("sn", from: 2))
+      @sched.set(:d1, bomb("cp", from: 1))
+      @sched.tick(0.0)
+      run_for(3.0)
+    end
+    assert_equal [[0.0, "cp"], [1.0, "sn"], [2.0, "bd"]], sounds_by_cycle
+  end
+
+  def test_slot_with_no_earlier_pattern_stops
+    log = capture_log do
+      @sched.set(:d1, bomb("sn"))
+      @sched.tick(0.0)
+      run_for(3.0)
+    end
+    assert_equal [[0.0, "sn"]], sounds_by_cycle
+    refute @sched.slots.key?(:d1)
+    assert_equal ["d1 stopped: RuntimeError: boom"], log
+  end
+
+  def test_hush_and_remove_clear_history
+    capture_log do
+      @sched.set(:d1, s("bd"))
+      @sched.hush
+      @sched.set(:d1, bomb("sn"))
+      @sched.set(:d2, s("bd"))
+      @sched.remove(:d2)
+      @sched.set(:d2, bomb("cp"))
+      @sched.tick(0.0)
+      run_for(2.0)
+    end
+    assert_empty @sched.slots
+  end
+
+  def test_history_keeps_the_last_eight
+    10.times { @sched.set(:d1, s("x#{it}")) }
+    assert_equal((1..8).map { "x#{it}" }, @sched.slots[:d1].history.map { it.first_cycle.first.value[:s] })
   end
 
   def test_superdirt_params

@@ -40,6 +40,18 @@ class REPLTest < Minitest::Test
     assert_equal [{ s: "bd" }], first_values(@live.d1)
   end
 
+  def test_d1_pattern_failing_later_falls_back_to_previous
+    old = Plink.logger
+    Plink.logger = Logger.new(File::NULL)
+    @live.d1 @live.s("bd")
+    @live.d1(Plink::Pattern.new { |st| st.span.begin >= 1 ? raise("boom") : @live.s("sn").query(st) })
+    sched = Plink::REPL.scheduler
+    sched.send(:query_slot, :d1, sched.slots[:d1], 1.0, 2.0)
+    assert_equal [{ s: "bd" }], first_values(@live.d1)
+  ensure
+    Plink.logger = old
+  end
+
   def test_tempo
     @live.cps 1
     assert_in_delta 1.0, @live.cps

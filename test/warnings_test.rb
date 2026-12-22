@@ -33,7 +33,7 @@ class WarningsTest < Minitest::Test
   end
 
   def test_control_map_given_to_s_warns
-    vals = first_values(s("hh*8".gain(0.8)))
+    vals = first_values(s(ctrl(gain: "0.8*8"))) # as from s("hh*8".gain(0.8)) in the REPL
     refute(vals.any? { it.key?(:s) }, "no sound name survives, which is why this deserves a warning")
     assert_equal 1, warnings.size
     assert_includes warnings.first, "s(...) got a control map"
