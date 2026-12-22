@@ -212,7 +212,7 @@ Most of the test suite is ported from Strudel's own tests (`packages/pattern`, `
 
 ## AI use
 
-Plink is a port of TidalCycles and Strudel, and its license follows theirs. Unlike them, it was written with substantial help from an AI coding assistant (Claude, by Anthropic), working under its author's direction. The assistant generated most of the code, tests and documentation. The author made the design decisions, chose what to build, and tested it with real SuperCollider. Many of the tests are ported from Strudel's own test suite, but read the code before relying on it.
+Plink is a port of TidalCycles and Strudel, and its license follows theirs. Unlike them, it was written with substantial help from an AI coding assistant (Claude, by Anthropic), working under its author's direction. The assistant generated most of the code, tests and documentation. The author made the design decisions, chose what to build, and tested it with real SuperCollider. Many of the tests are ported from Strudel's own test suite, but read the code before relying on it. Versions up to 0.1.0 (as Cyclone) were written by hand; the rewrite since then was not.
 
 The Tidal and Strudel communities follow a [post-AI humane policy](https://codeberg.org/uzu/strudel/src/branch/main/POLICY.md) and decline LLM-generated contributions. Plink is not an official Tidal or Strudel project. Please don't submit code from it to either project, and don't bring questions about Plink to their channels.
 
