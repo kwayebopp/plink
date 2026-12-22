@@ -80,6 +80,9 @@ module Plink
         :hushed
       end
 
+      # Brings back what hush silenced; slots played since keep their new pattern.
+      def unhush = REPL.scheduler.unhush ? :unhushed : :nothing
+
       def mute(*ids) = REPL.scheduler.mute(*ids) && ids
       def unmute(*ids) = REPL.scheduler.unmute(*ids) && ids
       def solo(*ids) = REPL.scheduler.solo(*ids) && ids

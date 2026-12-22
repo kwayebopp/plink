@@ -62,6 +62,7 @@ In the REPL:
 | `d1 s: "bd*2", n: "0 1"` | keyword form: one key per control, with structure from the first key |
 | `d(:bass, pattern)` | a slot with any name |
 | `hush` | stop everything |
+| `unhush` | bring back what `hush` stopped (slots played since keep their new pattern) |
 | `mute :d1`, `unmute :d1`, `solo :d2`, `unsolo` | mix |
 | `cps 0.6`, `bpm 140` (4 beats per cycle), `cps` | set or get the tempo |
 | `once s("cp*4")` | play one cycle, once |
@@ -69,7 +70,9 @@ In the REPL:
 | `fn(:wob) { \|p\| p.lpf(sine.range(300, 3000).slow(4)) }` | define a new function: `.wob`, `wob` |
 | `q` | quit |
 
-If a pattern has an error, Plink prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern passes that check but fails on a later cycle, only its slot changes: it goes back to its previous pattern for the same cycle, so there's no gap, and Plink logs `d1 failed: …; back to its previous pattern`. Each slot remembers its last 8 patterns. A slot with no earlier pattern stops. `hush` clears the history.
+If a pattern has an error, Plink prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern passes that check but fails on a later cycle, only its slot changes: it goes back to its previous pattern for the same cycle, so there's no gap, and Plink logs `d1 failed: …; back to its previous pattern`. Each slot remembers its last 8 patterns. A slot with no earlier pattern stops. `hush` clears the history, and `unhush` brings it back along with the slots.
+
+A pattern whose first cycle takes longer than a second to compute is refused too, with `took longer than 1000 ms to compute cycle 0; is the pattern too heavy?`, so a pattern that hangs can't freeze the REPL.
 
 Plink also rejects two mistakes Ruby itself wouldn't catch, which would otherwise play wrong or silently. Like any other error, the line is refused and the previous pattern keeps playing:
 
