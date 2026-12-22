@@ -66,7 +66,7 @@ What this makes possible:
 
 - **MIDI output**, through a gem such as `unimidi`. It needs an output class next to SuperDirt's, and a mapping from controls to notes and CC messages.
 - **Ableton Link**, through `ffi` and `abl_link`, behind the existing `Clock` interface. This would sync tempo and phase with other apps and players.
-- **Ensemble mode with Ebb.** Turn the Ruby DSL into a tree of function calls and send it to an Ebb server that owns the clock and SuperDirt. Blocks would be recorded by running them on a placeholder pattern; a block that does anything else is refused. It waits on Ebb's message format.
+- **Live highlighting**, as Strudel does it: outline each word of mini-notation as it sounds, in any editor, for Plink and Ebb alike. See [docs/highlighting.md](docs/highlighting.md).
 - **Tidal's transitions**: `xfade`, `jump_in`, `clutch` and `anticipate`, for moving between patterns in a slot.
 - **Strudel's `voicing`**, which needs its voicing dictionaries.
 - **`round` matching Strudel for negative halves.** Strudel uses `Math.round`, which rounds halves toward +∞; Plink rounds them away from zero.
