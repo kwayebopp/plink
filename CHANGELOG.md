@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Added
+
+- Functions from Tidal and Strudel that were missing: `echo`, `stut`, `ghost`, `ghost_by`, `ghost_with`, `chew`, `fix`, `unfix`, `contrast`, `sew`, `stitch`, `rot`, `rolled`, `rolled_by`, `quantise`, `qfloor`, `qceil`, `euclid_off`/`eoff`, `euclid_full`, plus the aliases `somecycles` and `cycle_choose`.
+
+### Fixed
+
+- `struct`, `mask` and `euclid` on control patterns (`s("bd").euclid(3, 8)`) kept every step and merged `value: true/false` into the events. They now keep only the "on" steps.
+
 ## [0.2.0] - 2026-12-22
 
 A full rewrite, and a new name: the project was called Cyclone up to 0.1.0.

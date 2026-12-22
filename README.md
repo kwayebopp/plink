@@ -155,15 +155,17 @@ d1 "0 2 4".scale(:minor).n.s("superpiano")
 
 ### Functions
 
-- **Time:** `fast slow hurry early late rev revv palindrome iter iter_back ply ply_with linger zoom compress focus inside outside ribbon repeat_cycles swing swing_by press segment/seg`
-- **Conditional:** `every first_of last_of when within chunk chunk_back fast_chunk sometimes often rarely almost_never almost_always some_cycles never always`
-- **Structure:** `struct mask euclid euclid_rot euclid_legato off superimpose layer stack fastcat/seq slowcat/cat timecat/stepcat arrange polymeter/pm brak bite`
+- **Time:** `fast slow hurry early late rev revv palindrome iter iter_back ply ply_with linger rot rolled rolled_by zoom compress focus inside outside ribbon repeat_cycles swing swing_by press segment/seg`
+- **Conditional:** `every first_of last_of when within chunk chunk_back fast_chunk sometimes often rarely almost_never almost_always some_cycles/somecycles never always fix unfix contrast sew stitch`
+- **Structure:** `struct mask euclid euclid_rot euclid_off/eoff euclid_full euclid_legato off superimpose echo stut echo_with ghost ghost_by ghost_with layer stack fastcat/seq slowcat/cat timecat/stepcat arrange polymeter/pm brak bite`
 - **Stepwise:** `pace take drop expand contract extend replicate stepalt stepearly steplate stack_left stack_right stack_center`
-- **Random:** `rand irand perlin choose wchoose randcat degrade degrade_by shuffle scramble seed`
-- **Signals:** `sine cosine saw isaw tri square` (bipolar versions end in `2`), `range range2 rangex run`
-- **Samples:** `jux jux_by chop striate slice splice loop_at fit`
+- **Random:** `rand irand perlin choose wchoose randcat/cycle_choose degrade degrade_by shuffle scramble seed`
+- **Signals:** `sine cosine saw isaw tri square` (bipolar versions end in `2`), `range range2 rangex run quantise qfloor qceil`
+- **Samples:** `jux jux_by chop striate slice splice loop_at fit chew`
 - **Notes:** `n note scale` (`:minor`, `"e:dorian"`, …), note names (`c a5 eb4 cs`), chords
 - **Controls:** every SuperDirt parameter (`s n speed gain pan room size cutoff hcutoff vowel orbit begin end legato …`), plus Strudel aliases (`lpf hpf lpq bpf sz dt dfb att rel …`). They work as methods (`.room(0.3)`), as top-level functions (`room "0 0.3"`), and as keys (`ctrl(s: "bd", room: 0.3)`).
+
+`fix`, `unfix` and `contrast` take the controls to match first, then the function or functions, so a block fits: `s("bd sn").fix(s: "sn") { it.speed(2) }`. Tidal puts the function first. `sew` and `stitch` take Tidal's order as top-level functions (`sew("1 0", a, b)`); as methods, `a.sew("1 0", b)` plays `a` where the pattern is true. `euclid_off` rotates left like Tidal's `euclidOff`, while `euclid_rot` follows Strudel and rotates right.
 
 `Plink.registry` lists every registered function with its aliases. Each also has a raw `_name` variant whose arguments are not patterned (for example, `_fast(2)`).
 
