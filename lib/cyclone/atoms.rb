@@ -37,6 +37,7 @@ module Cyclone
       when Pattern then thing
       when String then string_parser ? string_parser.call(thing) : pure(thing)
       when Array then fastcat(*thing)
+      when Range then fastcat(*thing.to_a)
       else pure(thing)
       end
     end
@@ -77,6 +78,5 @@ module Cyclone
     def nothing = Cyclone.nothing
     def reify(thing) = Cyclone.reify(thing)
     alias atom pure
-    alias _ silence
   end
 end

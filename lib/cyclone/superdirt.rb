@@ -33,7 +33,7 @@ module Cyclone
       return nil unless value.is_a?(Hash)
 
       base = { _id_: event.id.to_s, cps: event.cps, cycle: event.cycle, delta: event.delta }
-      base.merge(value).flat_map do |k, v|
+      base.merge(value).reject { |k, _| k.start_with?("_") && k != :_id_ }.flat_map do |k, v|
         v = v.to_f if v.is_a?(Rational)
         v = v.first if v.is_a?(Array)
         [k.to_s, v]
