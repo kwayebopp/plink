@@ -1,670 +1,315 @@
-# typed: strict
 # frozen_string_literal: true
 
-require "pry"
-require "sorbet-runtime"
+# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
+# and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
+#
+# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# GNU Affero General Public License as published by the Free Software Foundation, either
+# version 3 of the License, or (at your option) any later version. See LICENSE.
 
-# `Pattern` class, representing discrete and continuous `Event`s as a
-# function of time.
 module Cyclone
-  extend T::Sig
-  extend self
-
-  # Identity function
-  sig { returns(T.proc.params(value: T.untyped).returns(T.untyped)) }
-  def id
-    ->(value) { value }
-  end
   class Pattern
-    extend T::Sig
-    Query = T.type_alias { T.proc.params(span: TimeSpan).returns(T::Array[Event]) }
+    # Sentinel for "this pattern is not a pure value".
+    NOT_PURE = Object.new.freeze
 
-    sig { returns(Query) }
-    attr_accessor :query
+    attr_reader :steps, :pure_value, :pure_loc
 
-    sig { params(query: Query).void }
-    def initialize(query)
-      @query = query
+    # +query+ is a callable taking a State and returning an Array of Haps.
+    # +steps+ is the number of steps per cycle (Rational) or nil.
+    def initialize(steps = nil, query = nil, &block)
+      @query = query || block
+      @steps = steps.nil? ? nil : Time.to_r(steps)
+      @pure_value = NOT_PURE
+      @pure_loc = nil
     end
 
-    # Splits queries at cycle boundaries. Makes some calculations easier
-    # to express, as everything then happens within a cycle.
-    sig { returns(Pattern) }
-    def split_queries
-      query = lambda do |span|
-        span.span_cycles.flat_map(&self.query)
-      end
+    def query(state) = @query.call(state)
 
-      self.class.new(query)
+    def pure? = !@pure_value.equal?(NOT_PURE)
+
+    # Internal: mark as a pure value (used by `pure` and register's fast path).
+    def _set_pure(value, loc = nil)
+      @pure_value = value
+      @pure_loc = loc
+      self
     end
 
-    # Returns a new `Pattern`, with the function applied to the `TimeSpan` of the query.
-    sig { params(span_lambda: TimeSpan::SpanLambda).returns(Pattern) }
-    def with_query_span(span_lambda)
-      query = lambda do |span|
-        self.query.call(span_lambda.call(span))
-      end
+    def steps? = !@steps.nil?
 
-      self.class.new(query)
+    def set_steps(steps)
+      @steps = steps.nil? ? nil : Time.to_r(steps)
+      self
     end
 
-    # Returns a new `Pattern`, with the function applied to each `Event`
-    # timespan.
-    sig { params(span_lambda: TimeSpan::SpanLambda).returns(Pattern) }
-    def with_event_span(span_lambda)
-      query = lambda do |span|
-        self.query.call(span).map { |event| event.with_span(span_lambda) }
-      end
-
-      self.class.new(query)
+    def with_steps
+      Pattern.new(@steps && yield(@steps), @query)
     end
 
-    # Returns a new `Pattern`, with the function applied to both the `start`
-    # and `stop` of the the query `TimeSpan`.
-    sig { params(time_lambda: TimeSpan::TimeLambda).returns(Pattern) }
-    def with_query_time(time_lambda)
-      query = lambda do |span|
-        self.query.call(span.with_time(time_lambda))
-      end
+    # -- querying ----------------------------------------------------------
 
-      self.class.new(query)
+    def query_span(b, e, controls = {})
+      query(State.new(TimeSpan.new(b, e), controls))
+    end
+    alias query_arc query_span
+
+    def first_cycle(with_context: false) = first_n_cycles(1, with_context:)
+
+    def first_n_cycles(n, with_context: false)
+      pat = with_context ? self : strip_context
+      pat.query_span(0, n)
     end
 
-    # Returns a new `Pattern`, with the function applied to both the `start`
-    # and `stop` of each event `TimeSpan`.
-    sig { params(time_lambda: TimeSpan::TimeLambda).returns(Pattern) }
-    def with_event_time(time_lambda)
-      with_event_span(->(span) { span.with_time(time_lambda) })
+    def first_cycle_values = first_cycle.map(&:value)
+
+    def show_first_cycle
+      first_cycle.map { |h| "#{Cyclone.show_value(h.value)}: #{Time.show(h.whole.begin)} - #{Time.show(h.whole.end)}" }
     end
 
-    # Returns a new `Pattern`, with the function applied to the value of
-    # each `Event`. It has the alias 'fmap'
-    sig { params(value_lambda: Event::ValueLambda).returns(Pattern) }
-    def with_value(value_lambda)
-      query = lambda do |span|
-        self.query.call(span).map { |event| event.fmap(value_lambda) }
-      end
-
-      self.class.new(query)
-    end
-    alias fmap with_value
-
-    # Returns a new pattern that will only return events where the start
-    # of the 'whole' timespan matches the start of the 'part'
-    # timespan, i.e. the events that include their 'onset'
-    sig { returns(Pattern) }
-    def onsets_only
-      query = lambda do |span|
-        self.query.call(span).select(&:has_onset?)
-      end
-
-      self.class.new(query)
-    end
-
-    sig { params(count: Integer, fun: T.proc.params(pattern: Pattern).returns(Pattern)).returns(Pattern) }
-    def every(count, fun)
-      self.class.slowcat([fun.call(self)] + ([self] * (count - 1)))
-    end
-
-    # Speeds up a `Pattern` by the given `factor``
-    sig { params(factor: Numeric).returns(Pattern) }
-    def faster(factor)
-      fast_query = with_query_time(->(t) { t * factor })
-      fast_query.with_event_time(->(t) { t / factor })
-    end
-
-    # Speeds up a `Pattern` by the given `Pattern` of `factors`
-    sig { params(factor_pattern: T.any(Pattern, Numeric, T::Array[Numeric])).returns(Pattern) }
-    def fast(factor_pattern)
-      self.class.sequence(factor_pattern).fmap(->(factor) { faster(factor) }).outer_join
-    end
-
-    # Slow slows down a `Pattern` by the given `factor`
-    sig { params(factor: Numeric).returns(Pattern) }
-    def slower(factor)
-      faster(1 / factor.to_f)
-    end
-
-    # Slows down a `Pattern` by the given `Pattern` of `factors`
-    sig { params(factor_pattern: T.any(Pattern, Numeric, T::Array[Numeric])).returns(Pattern) }
-    def slow(factor_pattern)
-      self.class.sequence(factor_pattern).fmap(->(factor) { slower(factor) }).outer_join
-    end
-
-    # Equivalent of Tidal's `<~` operator
-    sig { params(offset: Numeric).returns(Pattern) }
-    def earlier(offset)
-      with_query_time(->(t) { t + offset }).with_event_time(->(t) { t - offset })
-    end
-
-    sig { params(offset_pattern: T.any(Pattern, Numeric, T::Array[Numeric])).returns(Pattern) }
-    def early(offset_pattern)
-      self.class.sequence(offset_pattern).fmap(->(offset) { earlier(offset) }).outer_join
-    end
-
-    # Equivalent of Tidal's `~>` operator
-    sig { params(offset: Numeric).returns(Pattern) }
-    def later(offset)
-      early(-offset)
-    end
-
-    sig { params(offset_pattern:  T.any(Pattern, Numeric, T::Array[Numeric])).returns(Pattern) }
-    def late(offset_pattern)
-      self.class.sequence(offset_pattern).fmap(->(offset) { later(offset) }).outer_join
-    end
-
-    sig { params(
-      binary_pattern: T.any(Pattern, T.untyped, T::Array[T.untyped]), 
-      fun: T.proc.params(pattern: Pattern).returns(Pattern)
-    ).returns(Pattern) }
-    def when(binary_pattern, fun)
-      binary_pat = self.class.sequence(binary_pattern)
-      true_pat = binary_pat.filter_values(Cyclone.id)
-      false_pat = binary_pat.filter_values(->(v) { !v })
-      with_pat = true_pat.fmap(->(_) { ->(y) { y } }).app_right(fun.call(self))
-      without_pat = false_pat.fmap(->(_) { ->(y) { y } }).app_right(self)
-      self.class.stack([with_pat, without_pat])
-    end
-
-    sig { params(
-      time_pattern: RationalPattern,
-      fun: T.proc.params(pattern: Pattern).returns(Pattern)
-    ).returns(Pattern) }
-    def off(time_pattern, fun)
-      self.class.stack([self, fun.call(early(time_pattern))])
-    end
-
-    sig { 
-      returns(Pattern)
-    }
-    def rev
-      query = lambda do |span|
-        cycle = span.start.sample
-        next_cycle = span.start.next_sample
-        reflect = lambda do |to_reflect|
-          reflected = to_reflect.with_time(->(time) { cycle + (next_cycle - time) })
-          TimeSpan.new(reflected.stop, reflected.start)
-        end
-        events = self.query.call(reflect.call(span))
-        events.map { |event| event.with_span(reflect) }
-      end
-
-      self.class.new(query).split_queries
-    end
-
-    sig { override(allow_incompatible: true).params(
-      func: T.proc.params(pattern: Pattern).returns(Pattern),
-      by: Numeric
-    ).returns(Pattern) }
-    def jux(func, by: 1)
-      by /= 2.0
-      elem_or = lambda do |dict, key, default|
-        dict.key?(key) ? dict[key] : default
-      end
-
-      left = self.fmap(->(val) { val.merge({"pan" => elem_or.call(val, "pan", 0.5) - by}) })
-      right = self.fmap(->(val) { val.merge({"pan" => elem_or.call(val, "pan", 0.5) + by}) })
-
-      self.class.stack([left, func.call(right)])
-    end
-
-    # sig { params(times: Integer).returns(Pattern) }
-    # def ply(times)
-    #   query = lambda do |span|
-    #     self.query.call(span).map do |event| 
-    #       ([event] * times).each_with_index.map { |e, i| e.with_span(->(t) { t.with_time { |t| t / times } })}
-    #     end
-    #   end
-
-    #   self.class.new(query)
-    # end
-
-    sig { returns(T::Array[Event]) }
-    def first_cycle
-      query.call(TimeSpan.new(0, 1))
-    end
-
-    sig { params(_value: T.untyped).returns(T::Boolean) }
-    def self.check_type(_value)
-      true
-    end
-
-    sig { returns(Pattern) }
-    def self.silence
-      new(->(_) { [] })
-    end
-
-    # Returns a pattern that repeats the given value once per cycle
-    sig { params(value: T.untyped).returns(Pattern) }
-    def self.atom(value)
-      raise ArgumentError unless check_type(value)
-
-      query = lambda do |span|
-        span.span_cycles.map do |s|
-          Event.new(s.start.whole_cycle, s, value)
-        end
-      end
-
-      new(query)
-    end
-    class << self
-      alias pure atom
-    end
-
-    # Concatenation: combines a list of patterns, switching between them
-    # successively, one per cycle.
-    # (currently behaves slightly differently from Tidal)
-    sig { params(patterns: T::Array[T.untyped]).returns(Pattern) }
-    def self.slowcat(patterns)
-      patterns.map! { |p| reify(p) }
-
-      query = lambda do |span|
-        pattern = patterns[span.start.floor % patterns.size]
-        pattern.query.call(span)
-      end
-
-      new(query).split_queries
-    end
-    class << self
-      alias cat slowcat
-    end
-
-    # Concatenation: as with slowcat, but squashes a cycle from each
-    # pattern into one cycle
-    sig { params(patterns: T::Array[T.untyped]).returns(Pattern) }
-    def self.fastcat(patterns)
-      slowcat(patterns).faster(patterns.size)
-    end
-
-    sig {
-      params(
-        other: Pattern
-      ).returns(Pattern)
-    }
-    def slow_append(other)
-      self.class.cat([self, other])
-    end
-    alias append slow_append
-
-    sig {
-      params(
-        other: Pattern
-      ).returns(Pattern)
-    }
-    def fast_append(other)
-      self.class.fastcat([self, other])
-    end
-
-    # Pile up patterns
-    sig { params(patterns: T::Array[T.untyped]).returns(Pattern) }
-    def self.stack(patterns)
-      patterns.map! { |p| reify(p) }
-      query = lambda do |span|
-        patterns.flat_map { |pattern| pattern.query.call(span) }
-      end
-
-      new(query)
-    end
-
-    # plays a modified version of a pattern 'on top of' the original pattern, resulting 
-    # in the modified and original version of the patterns being played at the same time.
-    sig { params(modifier: T.proc.params(pattern: Pattern).returns(Pattern), pattern: T.untyped).returns(Pattern) }
-    def self.superimpose(modifier, pattern)
-      stack([pattern, modifier.call(reify(pattern))])
-    end
-
-    # layer up multiple functions on one pattern
-    sig { params(modifiers: T::Array[T.proc.params(pattern: Pattern).returns(Pattern)], pattern: T.untyped).returns(Pattern) }
-    def self.layer(modifiers, pattern)
-      stack(modifiers.map { |m| m.call(reify(pattern)) })
-    end
-
-    sig { params(thing: T.any(T::Array[T.untyped], Pattern, T.untyped)).returns(Pattern) }
-    def self.sequence(thing)
-      sequencer(thing).first
-    end
-    class << self
-      alias sq sequence
-    end
-
-    sig { params(thing: T.any(T::Array[T.untyped], Pattern, T.untyped)).returns([Pattern, Integer]) }
-    def self.sequencer(thing)
-      case thing
-      when Array
-        [fastcat(thing.map { |x| sequence(x) }), thing.size]
-      when Pattern
-        [thing, 1]
-      else
-        [atom(thing), 1]
-      end
-    end
-
-    sig { params(things: T::Array[T.untyped], steps: T.nilable(Integer)).returns(Pattern) }
-    def self.polymeter(things, steps: nil)
-      sequences = things.map { |thing| sequencer(thing) }
-      return silence if sequences.empty?
-
-      steps = T.cast(sequences[0], [Pattern, Integer])[1] if steps.nil?
-      patterns = []
-      sequences.each do |(pattern, sequence_length)|
-        next if sequence_length.zero?
-
-        patterns << pattern if steps == sequence_length
-        patterns << pattern.faster(steps.to_r / sequence_length.to_r)
-      end
-
-      stack patterns
-    end
-    class << self
-      alias pm polymeter
-    end
-
-
-    sig { params(things: T::Array[T.untyped]).returns(Pattern) }
-    def self.polyrhythm(things)
-      sequences = things.map { |thing| sequence(thing) }
-      return silence if sequences.empty?
-
-      stack sequences
-    end
-    class << self
-      alias pr polyrhythm
-    end
-
-    sig { params(thing: T.untyped).returns(Pattern) }
-    def self.reify(thing)
-      return thing if thing.instance_of?(self)
-
-      pure(thing)
-    end
-
-    # Assumes self is a pattern of functions, and given a function to
-    # resolve wholes, applies a given pattern of values to that pattern
-    # of functions.
-    sig do
-      params(
-        whole_fun: T.proc.params(
-          arg0: TimeSpan,
-          arg1: TimeSpan
-        ).returns(T.nilable(TimeSpan)),
-        value_pattern: Pattern
-      ).returns(Pattern)
-    end
-    def app_whole(whole_fun, value_pattern)
-      func_pattern = self
-      query = lambda do |span|
-        func_events = func_pattern.query.call(span)
-        value_events = value_pattern.query.call(span)
-        apply = lambda do |func_event, value_event|
-          intersection = func_event.part.maybe_intersect(value_event.part)
-          unless intersection.nil?
-            Event.new(
-              whole_fun.call(func_event.whole, value_event.whole),
-              intersection,
-              func_event.value.call(value_event.value)
-            )
-          end
-        end
-        func_events.flat_map do |func_event|
-          # .compact to eliminate `nil`s that may be returned from `apply`
-          value_events.map { |value_event| apply.call(func_event, value_event) }.compact
-        end
-      end
-      self.class.new(query)
-    end
-
-    #  Tidal's `<*>` operator
-    sig { params(value_pattern: Pattern).returns(Pattern) }
-    def app_both(value_pattern)
-      whole_fun = lambda do |this, that|
-        this.intersect(that) unless this.nil? || that.nil?
-      end
-      app_whole(whole_fun, value_pattern)
-    end
-
-
-    # Tidal's `<*` operator
-    sig { params(value_pattern: Pattern).returns(Pattern) }
-    def app_left(value_pattern)
-      func_pattern = self
-      query = lambda do |span|
-        events = []
-        func_pattern.query.call(span).each do |func_event|
-          value_events = value_pattern.query.call(func_event.part)
-          value_events.each do |value_event|
-            new_whole = func_event.whole
-            new_part = func_event.part.intersect(value_event.part)
-            new_value = func_event.value.call(value_event.value)
-            events << Event.new(new_whole, new_part, new_value)
-          end
-        end
-        events
-      end
-      self.class.new(query)
-    end
-
-    # Tidal's `*>` operator
-    sig { params(value_pattern: Pattern).returns(Pattern) }
-    def app_right(value_pattern)
-      func_pattern = self
-      query = lambda do |span|
-        events = []
-        value_pattern.query.call(span).each do |value_event|
-          func_events = func_pattern.query.call(value_event.part)
-          func_events.each do |func_event|
-            new_whole = value_event.whole
-            new_part = func_event.part.intersect(value_event.part)
-            new_value = func_event.value.call(value_event.value)
-            events << Event.new(new_whole, new_part, new_value)
-          end
-        end
-        events
-      end
-      self.class.new(query)
-    end
-
-
-    sig do
-      params(
-        fun: T.proc.params(value: T.untyped).returns(Pattern)
-      ).returns(Pattern)
-    end
-    def bind(fun)
-      whole_fun = lambda do |this, that|
-        return this.intersect(that) unless this.nil? || that.nil?
-      end
-      bind_whole(whole_fun, fun)
-    end
-
-    # Flattens a pattern of patterns into a pattern, where wholes are
-    # the intersection of matched inner and outer events.
-    sig { returns(Pattern) }
-    def join
-      bind(Cyclone.id)
-    end
-
-    sig do
-      params(
-        fun: T.proc.params(value: T.untyped).returns(Pattern)
-      ).returns(Pattern)
-    end
-    def inner_bind(fun)
-      whole_fun = lambda do |this, that|
-        return this unless this.nil? || that.nil?
-      end
-      bind_whole(whole_fun, fun)
-    end
-
-    # Flattens a pattern of patterns into a pattern, where wholes are
-    # taken from inner events.
-    sig { returns(Pattern) }
-    def inner_join
-      inner_bind(Cyclone.id)
-    end
-
-    sig do
-      params(
-        fun: T.proc.params(value: T.untyped).returns(Pattern)
-      ).returns(Pattern)
-    end
-    def outer_bind(fun)
-      whole_fun = lambda do |this, that|
-        return that unless this.nil? || that.nil?
-      end
-      bind_whole(whole_fun, fun)
-    end
-
-    # Flattens a pattern of patterns into a pattern, where wholes are
-    #  taken from outer events.
-    sig { returns(Pattern) }
-    def outer_join
-      outer_bind(Cyclone.id)
-    end
-
-    sig { params(other: T.untyped).returns(Pattern) }
-    def +(other)
-      self.fmap(->(x) { ->(y) { x + y } }).app_left(self.class.reify(other))
-    end
-
-    sig { params(other: T.untyped).returns(Pattern) }
-    def -(other)
-      self.fmap(->(x) { ->(y) { x - y } }).app_left(self.class.reify(other))
-    end
-
-    # Overrides the >> operator to support combining patterns of
-    # hashes (AKA 'control patterns'). Produces the union of
-    # two patterns of hashes, with values from right replacing
-    # any with the same name from the left
-    sig { params(other: Pattern).returns(Pattern) }
-    def >>(other)
-      self.fmap(->(this) { ->(that) { this.merge(that) } }).app_left(other)
-    end
-
-    # The union of two patterns of Hashes, with values from left
-    # replacing any with the same name from the right
-    sig { params(other: Pattern).returns(Pattern) }
-    def <<(other)
-      other.fmap(->(this) { ->(that) { this.merge(that) } }).app_left(self)
-    end
-
-    sig { returns(String) }
     def inspect
-      query.call(TimeSpan.new(0, 1)).inspect
+      haps = first_cycle.sort_by { it.part.begin }
+      "#<Pattern#{" steps=#{Time.show(@steps)}" if @steps} #{haps.join(' ')}>"
+    end
+    alias to_s inspect
+
+    # -- structure-preserving transforms ---------------------------------
+
+    def with_value(&)
+      q = @query
+      Pattern.new(@steps) { |st| q.call(st).map { |h| h.with_value(&) } }
     end
 
-    sig { params(event_test: T.proc.params(e: Event).returns(T::Boolean)).returns(Pattern) }
-    def filter_events(event_test)
-      query = lambda do |span|
-        self.query.call(span).filter do |event|
-          event_test.call(event)
-        end
+    def fmap(callable = nil, &fn)
+      fn ||= callable
+      with_value(&fn)
+    end
+
+    def with_state(&fn)
+      q = @query
+      Pattern.new { |st| q.call(fn.call(st)) }
+    end
+
+    def with_haps(&fn)
+      q = @query
+      Pattern.new(@steps) { |st| fn.call(q.call(st), st) }
+    end
+
+    def with_hap(&) = with_haps { |haps, _| haps.map(&) }
+
+    def with_query_span(&)
+      q = @query
+      Pattern.new { |st| q.call(st.with_span(&)) }
+    end
+
+    def with_query_span_maybe(&fn)
+      q = @query
+      Pattern.new do |st|
+        span = fn.call(st.span)
+        span ? q.call(st.set_span(span)) : []
       end
-      self.class.new(query)
     end
 
-    sig { params(value_test: T.proc.params(v: T.untyped).returns(T::Boolean)).returns(Pattern) }
-    def filter_values(value_test)
-      query = lambda do |span|
-        self.query.call(span).filter do |event|
-          value_test.call(event.value)
-        end
-      end
-      self.class.new(query)
+    def with_query_time(&)
+      q = @query
+      Pattern.new { |st| q.call(st.with_span { |sp| sp.with_time(&) }) }
     end
 
-    private
-
-
-    sig do
-      params(
-        choose_whole: T.proc.params(
-          this_event: Event,
-          that_event: Event
-        ).returns(T.nilable(TimeSpan)),
-        fun: T.proc.params(value: T.untyped).returns(Pattern)
-      ).returns(Pattern)
+    def with_hap_span(&)
+      q = @query
+      Pattern.new { |st| q.call(st).map { |h| h.with_span(&) } }
     end
-    def bind_whole(choose_whole, fun)
-      value_pattern = self
-      query = lambda do |span|
-        # create a new event from the contents of two other events 
-        with_whole = lambda do |this_event, that_event|
-          Event.new(
-            choose_whole.call(this_event.whole, that_event.whole),
-            that_event.part,
-            that_event.value
-          )
-        end
-        # event has a Pattern value
-        # fun does some work on the value
-        # query at the event's part yields more events
-        # map with_whole over each subevent and the parent event
-        match = lambda do |event|
-          fun.call(event.value).query.call(event.part).map do |evt|
-            with_whole.call(event, evt)
+
+    def with_hap_time(&) = with_hap_span { |sp| sp.with_time(&) }
+
+    def split_queries
+      q = @query
+      Pattern.new { |st| st.span.span_cycles.flat_map { |sp| q.call(st.set_span(sp)) } }
+    end
+
+    # -- context -------------------------------------------------------------
+
+    def set_context(c) = with_hap { |h| h.set_context(c) }
+
+    def with_context(&fn)
+      r = with_hap { |h| h.set_context(fn.call(h.context)) }
+      r._set_pure(@pure_value, @pure_loc) if pure?
+      r
+    end
+
+    def strip_context = with_hap { |h| h.set_context(Hap::EMPTY) }
+
+    def with_loc(start, stop)
+      loc = { start:, end: stop }
+      r = with_context { |c| c.merge(locations: (c[:locations] || []) + [loc]) }
+      r._set_pure(@pure_value, loc) if pure?
+      r
+    end
+
+    # -- filtering -------------------------------------------------------
+
+    def filter_haps(&)
+      q = @query
+      Pattern.new { |st| q.call(st).select(&) }
+    end
+
+    def filter_values(&test)
+      q = @query
+      Pattern.new(@steps) { |st| q.call(st).select { |h| test.call(h.value) } }
+    end
+
+    def remove_nils = filter_values { !it.nil? }
+    def onsets_only = filter_haps(&:onset?)
+    def discrete_only = filter_haps(&:discrete?)
+
+    # -- applicative -----------------------------------------------------
+
+    def app_whole(whole_fn, pat_val)
+      pat_fn = self
+      Pattern.new do |st|
+        hap_fns = pat_fn.query(st)
+        hap_vals = pat_val.query(st)
+        hap_fns.flat_map do |hf|
+          hap_vals.filter_map do |hv|
+            part = hf.part.intersection(hv.part)
+            next unless part
+
+            Hap.new(whole_fn.call(hf.whole, hv.whole), part, hf.value.call(hv.value), hv.combine_context(hf))
           end
         end
-        value_pattern.query.call(span).flat_map(&match)
       end
-
-      self.class.new(query)
     end
+
+    # Structure from both sides.
+    def app_both(pat_val)
+      whole_fn = ->(a, b) { a && b && a.intersection!(b) }
+      app_whole(whole_fn, pat_val).set_steps(Time.lcm(pat_val.steps, @steps))
+    end
+
+    # Structure from the left.
+    def app_left(pat_val)
+      pat_fn = self
+      Pattern.new(@steps) do |st|
+        pat_fn.query(st).flat_map do |hf|
+          pat_val.query(st.set_span(hf.whole_or_part)).filter_map do |hv|
+            part = hf.part.intersection(hv.part)
+            Hap.new(hf.whole, part, hf.value.call(hv.value), hv.combine_context(hf)) if part
+          end
+        end
+      end
+    end
+
+    # Structure from the right.
+    def app_right(pat_val)
+      pat_fn = self
+      Pattern.new(pat_val.steps) do |st|
+        pat_val.query(st).flat_map do |hv|
+          pat_fn.query(st.set_span(hv.whole_or_part)).filter_map do |hf|
+            part = hf.part.intersection(hv.part)
+            Hap.new(hv.whole, part, hf.value.call(hv.value), hv.combine_context(hf)) if part
+          end
+        end
+      end
+    end
+
+    # -- monadic ---------------------------------------------------------------
+
+    def bind_whole(choose_whole, &fn)
+      pat_val = self
+      Pattern.new do |st|
+        pat_val.query(st).flat_map do |a|
+          fn.call(a.value).query(st.set_span(a.part)).map do |b|
+            Hap.new(choose_whole.call(a.whole, b.whole), b.part, b.value, a.combine_context(b))
+          end
+        end
+      end
+    end
+
+    def bind(&) = bind_whole(->(a, b) { a && b && a.intersection!(b) }, &)
+    def join = bind { it }
+    def outer_bind(&) = bind_whole(->(a, _) { a }, &).set_steps(@steps)
+    def outer_join = outer_bind { it }
+    def inner_bind(&) = bind_whole(->(_, b) { b }, &)
+    def inner_join = inner_bind { it }
+
+    def reset_join(restart = false)
+      pp = discrete_only
+      Pattern.new do |st|
+        pp.query(st).flat_map do |outer|
+          shift = restart ? outer.whole.begin : Time.cycle_pos(outer.whole.begin)
+          outer.value._late(shift).query(st).filter_map do |inner|
+            part = inner.part.intersection(outer.part)
+            next unless part
+
+            Hap.new(inner.whole&.intersection(outer.whole), part, inner.value, outer.combine_context(inner))
+          end
+        end
+      end
+    end
+
+    def restart_join = reset_join(true)
+
+    def squeeze_join
+      pp = discrete_only
+      Pattern.new do |st|
+        pp.query(st).flat_map do |outer|
+          inner_pat = outer.value._focus_span(outer.whole_or_part)
+          inner_pat.query(st.set_span(outer.part)).filter_map do |inner|
+            whole = nil
+            if inner.whole && outer.whole
+              whole = inner.whole.intersection(outer.whole)
+              next unless whole
+            end
+            part = inner.part.intersection(outer.part)
+            next unless part
+
+            Hap.new(whole, part, inner.value, inner.combine_context(outer))
+          end
+        end
+      end
+    end
+
+    def squeeze_bind(&) = fmap(&).squeeze_join
+
+    def poly_join
+      outer_steps = @steps
+      fmap { |p| p._extend(outer_steps / p.steps) }.outer_join
+    end
+
+    def poly_bind(&) = fmap(&).poly_join
+
+    def sort_haps_by_part
+      with_haps do |haps, _|
+        haps.each_with_index
+            .sort_by { |h, i| [h.part.begin, h.part.end, h.whole&.begin || 0, h.whole&.end || 0, i] }
+            .map(&:first)
+      end
+    end
+
+    # Merges touching fragments of the same event.
+    def defragment_haps
+      discrete_only.with_haps do |haps, _|
+        haps = haps.dup
+        result = []
+        until haps.empty?
+          a = haps.shift
+          loop do
+            j = haps.index do |b|
+              a.whole == b.whole && a.value == b.value && (a.part.begin == b.part.end || b.part.begin == a.part.end)
+            end
+            break unless j
+
+            b = haps.delete_at(j)
+            a = Hap.new(a.whole, TimeSpan.new([a.part.begin, b.part.begin].min, [a.part.end, b.part.end].max), a.value)
+          end
+          result << a
+        end
+        result
+      end
+    end
+
+    # Ruby niceties
+    def to_proc = method(:query).to_proc
   end
 
-  ########### Pattern Classes
-
-  class StringPattern < Pattern
-    extend T::Sig
-
-    sig { params(value: T.untyped).returns(T::Boolean) }
-    def self.check_type(value)
-      value.instance_of?(String)
-    end
-  end
-
-  S = StringPattern
-  class FloatPattern < Pattern
-    extend T::Sig
-
-    sig { params(value: T.untyped).returns(T::Boolean) }
-    def self.check_type(value)
-      value.instance_of?(Float) || value.instance_of?(Integer)
-    end
-  end
-
-  F = FloatPattern
-
-  class IntegerPattern < Pattern
-    extend T::Sig
-
-    sig { params(value: T.untyped).returns(T::Boolean) }
-    def self.check_type(value)
-      value.instance_of?(Integer) || value.respond_to?(:to_i)
-    end
-  end
-
-  I = IntegerPattern
-
-  class RationalPattern < Pattern
-    extend T::Sig
-
-    sig { params(value: T.untyped).returns(T::Boolean) }
-    def self.check_type(value)
-      value.instance_of?(Rational)
-    end
-  end
-
-  R = RationalPattern
-
-
-  class ControlPattern < Pattern
-    extend T::Sig
-
-    sig { params(value: T.untyped).returns(T::Boolean) }
-    def self.check_type(value)
-      value.instance_of?(Hash)
-    end
-  end
-
-  C = ControlPattern
+  def self.pattern?(x) = x.is_a?(Pattern)
 end
