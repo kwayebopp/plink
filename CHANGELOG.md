@@ -1,5 +1,41 @@
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+A full rewrite, and a new name: the project was called Cyclone up to 0.1.0.
+
+### Added
+
+- Pattern engine ported from Strudel's `packages/pattern`:
+  - state-based queries
+  - step counts (`pace`, `take`, `drop`, `expand`, `polymeter`, `stepcat` …)
+  - `register` for patterned, curried functions
+  - hap context with source locations
+  - operator alignments (`.add.out`, `.squeeze`, `.reset` …)
+- Mini-notation parser: the full Strudel/krill syntax, plus chords like `c'maj`.
+- Signals and randomness, bit-compatible with Strudel's default RNG.
+- Euclidean rhythms, sample functions (`jux`, `chop`, `striate`, `slice`, `splice`, `loop_at`), note names, chords and scales.
+- A control for every SuperDirt parameter, plus Strudel aliases and a keyword form: `ctrl(s: "bd", room: 0.3)`.
+- Native monotonic clock, lookahead scheduler, pure-Ruby OSC encoder, SuperDirt output.
+- `exe/plink` REPL:
+  - `d1` … `d16`, `hush`, `mute`, `solo`, `cps`, `bpm`, `once`, `fn`
+  - String pattern methods (`"bd sn".fast(2).s`)
+  - `--watch` mode, for live coding from any editor
+  - starts SuperCollider and SuperDirt when they aren't running, and stops them on exit, even after `kill -9` (`--no-boot` to skip)
+- After a stall (laptop sleep, a slow pattern, GC) the scheduler skips the missed events instead of sending them all at once, late.
+- When a pattern fails while playing, its slot goes back to its previous pattern (each slot keeps its last 8) without dropping a cycle. Other slots are untouched.
+- Checks for likely mistakes. A control map passed to `s`/`n`/`note`, or a non-number given to `fast`, `slow`, `hurry` or `ply`, is rejected, so the previous pattern keeps playing. A misspelled control name gets a "did you mean" warning.
+- Test suite, largely ported from Strudel's.
+
+### Changed
+
+- Requires Ruby 4.0 or later; YJIT is enabled at startup.
+- Licensed AGPL-3.0-or-later, following Strudel (AGPL-3.0) and Tidal (GPL-3.0).
+
+### Removed
+
+- Sorbet and the PyCall/Python dependency (Ableton Link and liblo).
+
 ## [0.1.0] - 2022-01-15
 
 - Initial release

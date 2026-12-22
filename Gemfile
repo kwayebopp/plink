@@ -2,17 +2,11 @@
 
 source "https://rubygems.org"
 
-# Specify your gem's dependencies in cyclone.gemspec
 gemspec
 
-gem "rake", "~> 13.0"
-
-gem "minitest", "~> 5.0"
-
-gem "sorbet", group: :development
-gem "sorbet-runtime"
-
-gem "pry", group: :development
-
-
-gem "pycall"
+group :development do
+  gem "irb"
+  gem "minitest", "~> 5.25"
+  gem "rake", "~> 13.0"
+  gem "rubocop", "~> 1.69", require: false
+end

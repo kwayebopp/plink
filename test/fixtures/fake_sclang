@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stands in for sclang in tests: starts a child (like scsynth), reports
+# SuperDirt ready on $FAKE_PORT, then waits. FAKE_MODE=die exits early.
+sleep 300 &
+echo $! > "$FAKE_CHILD_PIDFILE"
+echo "booting server..."
+if [ -n "$FAKE_SERVER_PORT" ]; then echo "Booting server 'localhost' on address 127.0.0.1:$FAKE_SERVER_PORT."; fi
+if [ "$FAKE_MODE" = "die" ]; then echo "ERROR: no audio device"; exit 1; fi
+if [ "$FAKE_MODE" = "hang" ]; then wait; fi
+echo "SuperDirt: listening to Tidal on port ${FAKE_PORT:-57120}"
+wait
