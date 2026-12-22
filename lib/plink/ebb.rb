@@ -180,6 +180,7 @@ module Plink
     def report(msg)
       slot = msg["slot"] || "once"
       @out.puts "plink: ebb: #{slot} #{msg['event']}: #{msg['message']}"
+      Plink.notify(msg["event"], msg["slot"], msg["message"])
     end
   end
 

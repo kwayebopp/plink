@@ -1,0 +1,197 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "plink/listener"
+require "tmpdir"
+require "timeout"
+
+class ListenerTest < Minitest::Test
+  def setup
+    @dir = Dir.mktmpdir
+    @old_logger = Plink.logger
+    Plink.logger = Logger.new(IO::NULL)
+    @sched = Plink::REPL.scheduler = Plink::Scheduler.new(outputs: [])
+    Plink::REPL.install(strings: false)
+    @listener = Plink::Listener.new(port: 0, token: "secret", dir: @dir, timeout: 0.5).start
+    @socks = []
+  end
+
+  def teardown
+    @socks.each(&:close)
+    @listener.stop
+    @sched.stop
+    Plink::REPL.scheduler = nil
+    Plink.logger = @old_logger
+    FileUtils.remove_entry(@dir)
+  end
+
+  def client(token: "secret")
+    sock = TCPSocket.new("127.0.0.1", @listener.port)
+    @socks << sock
+    ask(sock, token:) if token
+    sock
+  end
+
+  def receive(sock) = Timeout.timeout(5) { sock.gets&.then { JSON.parse(it) } }
+
+  def ask(sock, **req)
+    sock.puts(JSON.generate(req))
+    receive(sock)
+  end
+
+  # REPL.report prints errors; keep them out of the test output.
+  def run_code(code, sock: client, **)
+    reply = nil
+    capture_io { reply = ask(sock, eval: code, **) }
+    reply
+  end
+
+  def test_eval_plays_a_slot
+    reply = run_code('d1 s("bd sn")', id: 7, gen: 3)
+    assert_equal [7, true, ["d1"], 3], reply.values_at("id", "ok", "slots", "gen")
+    assert_match(/\Ad1 ▶ /, reply["value"])
+    assert_equal [:d1], @sched.slots.keys
+  end
+
+  def test_commands_that_play_no_slot
+    sock = client
+    assert_equal ["0.75", []], run_code("cps 0.75", sock:).values_at("value", "slots")
+    assert_equal [":once", []], run_code('once s("cp")', sock:).values_at("value", "slots")
+    assert_equal [":hushed", []], run_code("hush", sock:).values_at("value", "slots")
+  end
+
+  # d1 reports its own errors and the code goes on; an error outside d1 ends it.
+  def test_every_error_is_reported_with_its_line
+    reply = run_code(<<~RUBY, source: "set.rb", line: 10)
+      d1 s("bd")
+      d2 s("bd").fmap { raise "boom" }
+      d3 s("sn")
+      d4 s("bd [")
+      d5 s("hh")
+    RUBY
+    assert_equal [false, %w[d1 d3]], reply.values_at("ok", "slots")
+    assert_equal([["d2", 11], [nil, 13]], reply["errors"].map { it.values_at("slot", "line") })
+    assert_match(/\Amini: expected a step/, reply["errors"].last["message"])
+  end
+
+  def test_syntax_error_has_its_line
+    reply = run_code("d1 s(\"bd\")\nd2 s(", source: "set.rb", line: 4)
+    assert_equal 5, reply["errors"].first["line"]
+    assert_empty reply["slots"]
+  end
+
+  def test_replies_always_have_every_field
+    fields = %w[ok slots value output gen error errors]
+    good = run_code("1")
+    assert_equal fields, good.keys
+    assert_equal [nil, nil, []], good.values_at("gen", "error", "errors")
+    bad = run_code("d1 s(\"bd\").fmap { raise \"boom\" }\n5")
+    assert_equal fields, bad.keys
+    assert_nil bad["value"]
+    assert_equal fields, ask(client, eval: 1).keys
+  end
+
+  def test_positions_are_in_error_but_not_in_messages
+    reply = run_code("nope", source: "set.rb", line: 4)
+    assert_match(/\Aset.rb:5: NameError: /, reply["error"])
+    assert_match(/\ANameError: /, reply["errors"].first["message"])
+    reply = run_code("d1 s(", source: "set.rb", line: 4)
+    assert_match(/\Aset.rb:5: SyntaxError: syntax error/, reply["error"])
+    refute_match(/set.rb/, reply["errors"].first["message"])
+    assert_match(/\Aeditor:1: /, run_code("nope")["error"])
+  end
+
+  def test_long_text_is_cut
+    reply = run_code('puts "é" * 20_000; "y" * 5000')
+    assert_equal [2001, 10_001], [reply["value"].size, reply["output"].size]
+    assert_equal %w[… …], [reply["value"][-1], reply["output"][-1]]
+  end
+
+  def test_stopped_code_still_reports_what_it_did
+    reply = run_code("d1 s(\"bd\")\nputs 1\nloop { sleep 0.01 }")
+    assert_equal [false, ["d1"], "1\n"], reply.values_at("ok", "slots", "output")
+  end
+
+  def test_a_failed_replacement_keeps_the_old_pattern
+    sock = client
+    run_code('d1 s("bd")', sock:)
+    message = run_code('d1 s("bd").fmap { raise "boom" }', sock:)["errors"].first["message"]
+    assert_equal "d1: RuntimeError: boom\n(previous pattern kept playing)", message
+  end
+
+  def test_locals_last_and_printing_goes_in_the_reply
+    sock = client
+    run_code("listener_test_x = 5", sock:)
+    assert_equal %W[6\n nil], run_code("puts listener_test_x + 1", sock:).values_at("output", "value")
+  end
+
+  def test_accented_text
+    sock = client
+    assert_equal ["é".inspect, "é\n"], run_code('puts "é"; "é"', sock:).values_at("value", "output")
+    assert_equal "editor:1: d1: RuntimeError: é", run_code('d1 s("bd").fmap { raise "é" }', sock:)["error"]
+  end
+
+  def test_exit_and_endless_code_dont_stop_plink
+    sock = client
+    assert_match(/exit doesn't quit/, run_code("exit", sock:)["error"])
+    assert_match(/still running after 0.5 s/, run_code("loop { sleep 0.01 }", sock:)["error"])
+    assert_equal "2", run_code("1 + 1", sock:)["value"]
+  end
+
+  def test_late_failures_reach_every_client
+    socks = [client, client]
+    @sched.set(:d1, Plink.reify("bd"))
+    @sched.set(:d1, Plink.reify("sn").with_haps { |haps, st| st.span.begin >= 1 ? raise("late") : haps })
+    @sched.tick(@sched.clock.now + 5)
+    socks.each do |sock|
+      assert_equal({ "event" => "failed", "slot" => "d1",
+                     "message" => "RuntimeError: late; back to its previous pattern" }, receive(sock))
+    end
+  end
+
+  def test_a_client_that_never_reads_cant_block_events
+    client
+    Timeout.timeout(5) { 5000.times { Plink.notify(:warning, nil, "x" * 1000) } }
+  end
+
+  def test_music_goes_on_when_the_client_leaves
+    sock = client
+    run_code('d1 s("bd")', sock:)
+    sock.close
+    sleep 0.1
+    assert_predicate @sched, :playing?
+    assert_equal ["d1"], @sched.slots.keys.map(&:to_s)
+  end
+
+  def test_the_token_is_required
+    sock = client(token: nil)
+    assert_match(/token/, ask(sock, eval: "d1 1")["error"])
+    assert_nil receive(sock)
+    assert_empty @sched.slots
+    refute ask(client(token: nil), token: "wrong", eval: "d1 1")["ok"]
+  end
+
+  def test_bad_requests
+    sock = client
+    sock.puts "nonsense"
+    assert_equal "not valid JSON", receive(sock)["error"]
+    assert_match(/line/, ask(sock, eval: "1", line: "x")["error"])
+    http = client(token: nil)
+    http.puts "GET / HTTP/1.1"
+    refute receive(http)["ok"]
+    assert_nil receive(http)
+  end
+
+  def test_token_file_is_private_and_removed
+    assert_equal "secret", File.read(@listener.token_file)
+    assert_equal 0o600, File.stat(@listener.token_file).mode & 0o777
+    @listener.stop
+    refute_path_exists @listener.token_file
+  end
+
+  def test_port_in_use
+    err = assert_raises(Plink::Listener::Error) { Plink::Listener.new(port: @listener.port, dir: @dir) }
+    assert_match(/can't listen on port/, err.message)
+    assert_path_exists @listener.token_file
+  end
+end

@@ -70,6 +70,7 @@ module Plink
         Plink.reset_warnings
         REPL.scheduler.set(id, pat)
         REPL.scheduler.start
+        REPL.evaluation&.slots&.push(id.to_s)
         Played.new(id, pat)
       rescue StandardError => e
         REPL.report(e, id)
@@ -149,11 +150,36 @@ module Plink
       def pretty_print(q) = q.text(inspect)
     end
 
+    # What one evaluation did: the slots it played and the errors it met.
+    # d1 reports its own errors and carries on, so there can be several.
+    class Evaluation
+      attr_reader :slots, :errors
+
+      def initialize
+        @slots = []
+        @errors = []
+      end
+
+      def error(message, slot: nil, error: nil) = @errors << { message:, slot: slot&.to_s, error:, from: caller }
+    end
+
+    # Records what the block does (on this thread) in +run+.
+    def self.record(run)
+      Thread.current.thread_variable_set(:plink_evaluation, run)
+      yield
+    ensure
+      Thread.current.thread_variable_set(:plink_evaluation, nil)
+    end
+
+    def self.evaluation = Thread.current.thread_variable_get(:plink_evaluation)
+
     def self.report(err, id = nil)
       where = id ? "#{id}: " : ""
       plain = [Mini::ParseError, Ebb::Error, Tree::Unsendable].any? { err.is_a?(it) }
       msg = plain ? err.message : "#{err.class}: #{err.message}"
-      warn "\e[31m#{where}#{msg}\e[0m#{"\n(previous pattern kept playing)" if id && scheduler.slots[id]}"
+      kept = "\n(previous pattern kept playing)" if id && scheduler.slots[id]
+      evaluation&.error("#{where}#{msg}#{kept}", slot: id, error: err)
+      warn "\e[31m#{where}#{msg}\e[0m#{kept}"
       nil
     end
   end

@@ -7,6 +7,7 @@
 - `d1` and `once` refuse a pattern whose first cycle takes longer than a second to compute, so a pattern that hangs can't freeze the REPL.
 - `within_` (Tidal's `within'`) and `within_split` (Strudel's `within`).
 - `arp` takes Tidal's mode names (`up`, `down`, `updown`, `converge`, `pinkyup` …) as well as note indices.
+- `plink --listen [port]`: editors send code over a local port and get results, errors and later failures back as JSON. See `docs/listen.md`.
 - Playing on an Ebb pattern server: `plink --ebb [host:port]`, or `connect` in the REPL. Patterns go over as call trees (`Pattern#to_tree`), and REPL commands are sent to Ebb.
 - `mirror` (alias `flip`): melodic inversion. Each note is reflected around an axis note, C by default, so intervals change direction but keep their size. Used before `scale`, it inverts scale degrees instead. `-pat` now inverts notes around C rather than failing on control patterns.
 
@@ -16,6 +17,7 @@
 
 ### Fixed
 
+- `plink --ebb set.rb` took the file name for the server's address.
 - `struct`, `mask` and `euclid` on control patterns (`s("bd").euclid(3, 8)`) kept every step and merged `value: true/false` into the events. They now keep only the "on" steps.
 
 ## [0.2.0] - 2026-12-22

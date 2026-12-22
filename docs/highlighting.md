@@ -1,6 +1,6 @@
 # Live highlighting: a proposal for Plink and Ebb
 
-Status: proposal. Nothing here is built yet.
+Status: proposal. Only the evaluation port (part 4) is built, in Plink: see [listen.md](listen.md).
 
 While a pattern plays, Strudel outlines each word of mini-notation at the moment it sounds. This proposal brings the same thing to Plink and Ebb. It uses one message format that both engines send, so one editor plugin works with either, and with any other client of Ebb's pattern server.
 
@@ -92,14 +92,14 @@ To let a plugin evaluate code, each engine accepts it over a local socket.
 
 An evaluation port runs any code it is sent, so it is off unless asked for, listens only on loopback, and takes a token like Ebb's `server_token`.
 
-- **Plink:** `plink --listen [port]` reads JSON requests such as `{"eval": "d1 s(\"bd sn\")", "source": "dilla.rb", "line": 6, "gen": 3, "token": "..."}`. It evaluates the code as the REPL would, offsetting positions by `line`, and replies with `{"ok": true, "slots": ["d1"]}` or the error. When Plink plays on Ebb, the same request sends trees with `loc` positions and the `gen`.
+- **Plink:** `plink --listen [port]` reads JSON requests such as `{"eval": "d1 s(\"bd sn\")", "source": "dilla.rb", "line": 6, "gen": 3, "token": "..."}`. It evaluates the code as the REPL would and replies with the slots played and any errors. Failures on a later cycle are pushed on the open connection. This much is built, and [listen.md](listen.md) describes it. Still to come: offsetting word positions by `line`, and using `gen`. When Plink plays on Ebb, the same request sends trees with `loc` positions and the `gen`.
 - **Ebb:** the pattern server never evaluates code strings, and gets no `eval` op. For Elixir code, Ebb adds a function such as `Ebb.Live.eval_source(code, source, line, gen)`, which parses with columns, sets the source and gen for the patterns it plays, and evaluates. A plugin calls it through the user's own node (`iex --sname` and a remote shell or `:rpc`, which Erlang's cookie authenticates), not through the pattern server.
 
 ## Order of work
 
-1. Plink: Prism positions for evaluated code, and highlight messages from the local scheduler. Test them with a tiny UDP listener that prints what it gets.
-2. Plink: the `--listen` evaluation port.
-3. A first editor plugin.
+1. Plink: the `--listen` evaluation port. Done.
+2. Plink: Prism positions for evaluated code, and highlight messages from the local scheduler. Test them with a tiny UDP listener that prints what it gets.
+3. A first editor plugin. It shouldn't assume modal editing.
 4. Ebb: `{"mini", "loc"}` strings and a request `gen` in trees, and highlight messages from Ebb's scheduler. Plink then sends `loc` and `gen` when playing on Ebb.
 5. Ebb: positions for Elixir code through `~m` and `Ebb.Live.eval_source`.
 

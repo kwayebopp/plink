@@ -22,9 +22,12 @@ module Plink
   #   "~" or "-"         rest;  "^[a b] c" marks where the step count comes from
   module Mini
     class ParseError < StandardError
-      attr_reader :source, :offset
+      # +raised_from+ is where the string was parsed; the backtrace is left
+      # out of what the REPL prints.
+      attr_reader :source, :offset, :raised_from
 
       def initialize(msg, source, offset)
+        @raised_from = caller
         @source = source
         @offset = offset
         super("mini: #{msg} at #{offset}\n  #{source}\n  #{' ' * offset}^")
