@@ -65,6 +65,8 @@ class ExtrasTest < Minitest::Test
 
   def test_quantise
     assert_equal [0, 0.25, 2], first_values(sequence(0.12, 0.37, 1.9).quantise(4))
+    assert_equal [0, 2, 2, 0], first_values(sequence(0.5, 1.5, 2.5, -0.5).quantise(1)), "halves to even, like Tidal"
+    assert_equal [0.5, 0], first_values(sequence(0.625, 0.125).quantise(4))
     assert_equal [0, 0, 1], first_values(sequence(0.12, 0.37, 1.9).qfloor(1))
     assert_equal [1, 1, 2], first_values(sequence(0.12, 0.37, 1.9).qceil(1))
   end
