@@ -50,8 +50,17 @@ module Plink
 
   register(%i[focus_span focusSpan]) { |span, pat| pat._focus(span.begin, span.end) }
 
+  # A number from a function argument; warns and gives 0 (silence) for
+  # anything else, e.g. fast("x").
+  def self.factor(x, fn)
+    return R.to_r(x) if x.is_a?(Numeric) || (x.is_a?(String) && x.match?(%r{\A\s*-?\d+(\.\d+)?(/\d+)?\s*\z}))
+
+    Plink.warn_once([:factor, fn, x], "#{fn}(#{x.inspect}): expected a number, so the pattern is silent")
+    0r
+  end
+
   register(:fast, preserve_steps: true) do |factor, pat|
-    factor = R.to_r(factor)
+    factor = Plink.factor(factor, :fast)
     next Plink.silence if factor.zero?
     next pat._fast(-factor).rev if factor.negative?
 
@@ -59,11 +68,13 @@ module Plink
   end
 
   register(%i[slow sparsity]) do |factor, pat|
-    factor = R.to_r(factor)
+    factor = Plink.factor(factor, :slow)
     factor.zero? ? Plink.silence : pat._fast(1 / factor)
   end
 
   register(:hurry) do |factor, pat|
+    factor = Plink.factor(factor, :hurry)
+    factor = factor.denominator == 1 ? factor.to_i : factor.to_f # speed is sent to SuperDirt as is
     pat._fast(factor).fmap do |v|
       v.is_a?(Hash) ? v.merge(speed: (v[:speed] || 1) * factor) : v
     end
@@ -164,6 +175,7 @@ module Plink
   end
 
   register(:ply) do |factor, pat|
+    factor = Plink.factor(factor, :ply)
     pat.fmap { Plink.pure(it)._fast(factor) }.squeeze_join.set_steps(pat.steps && (pat.steps * R.to_r(factor)))
   end
 

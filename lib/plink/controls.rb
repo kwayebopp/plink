@@ -65,10 +65,32 @@ module Plink
       end
     end
 
+    # Returns +name+. Warns when it isn't a known control but is close to
+    # one (a typo); other unknown names may be a custom synth's parameters.
+    def check_name(name)
+      guess = DidYouMean::SpellChecker.new(dictionary: all.keys).correct(name).first
+      Plink.warn_once([:control, name], "unknown control :#{name} (did you mean :#{guess}?)") if guess
+      name
+    end
+
     def control(name, value)
       pat = Plink.reify(value)
       pat = pat.to_notes if %i[n note].include?(name)
-      pat.fmap { to_value(name, it) }
+      pat.fmap do |v|
+        warn_control_map(name, v) if v.is_a?(Hash) && SOUND_KEYS.include?(name)
+        to_value(name, v)
+      end
+    end
+
+    SOUND_KEYS = %i[s n note].freeze
+
+    # s(...) given control maps, usually from a misplaced parenthesis:
+    # s("hh*8".gain(0.8)) instead of s("hh*8").gain(0.8).
+    def warn_control_map(name, v)
+      wanted = name == :s ? "sound names" : "numbers"
+      Plink.warn_once([:control_map, name],
+                      "#{name}(...) got a control map #{v.inspect} instead of #{wanted}; " \
+                      "check the parentheses, e.g. #{name}(\"...\").gain(0.8)")
     end
   end
 
@@ -80,7 +102,7 @@ module Plink
 
       names = Controls.all
       pats = kw.map do |k, v|
-        name = names.fetch(k.to_sym) { k.to_sym }
+        name = names.fetch(k.to_sym) { Controls.check_name(k.to_sym) }
         Controls.control(name, v)
       end
       pats.drop(1).reduce(pats.first) { |acc, p| acc.set_in(p) }

@@ -22,6 +22,7 @@ A full rewrite, and a new name: the project was called Cyclone up to 0.1.0.
   - String pattern methods (`"bd sn".fast(2).s`)
   - `--watch` mode, for live coding from any editor
   - starts SuperCollider and SuperDirt when they aren't running, and stops them on exit, even after `kill -9` (`--no-boot` to skip)
+- Warnings for likely mistakes: a misspelled control name, a control map passed to `s`/`n`/`note`, and a non-number given to `fast`, `slow`, `hurry` or `ply`.
 - Test suite, largely ported from Strudel's.
 
 ### Changed

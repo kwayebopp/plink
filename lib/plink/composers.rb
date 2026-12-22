@@ -12,8 +12,22 @@ require "logger"
 
 module Plink
   class << self
-    def logger = (@logger ||= Logger.new($stderr, progname: "plink", level: Logger::WARN))
+    def logger
+      @logger ||= Logger.new($stderr, level: Logger::WARN).tap do |l|
+        l.formatter = proc { |sev, _, _, msg| "plink: #{sev == 'WARN' ? 'warning' : sev.downcase}: #{msg}\n" }
+      end
+    end
     attr_writer :logger
+
+    # Warns about a likely mistake once, however often the pattern is
+    # queried. The REPL clears the list whenever a slot gets a new pattern.
+    def warn_once(key, message)
+      @warned_lock ||= Mutex.new
+      first = @warned_lock.synchronize { (@warned ||= Set.new).add?(key) }
+      logger.warn(message) if first
+    end
+
+    def reset_warnings = @warned_lock&.synchronize { @warned&.clear }
 
     def log_error(err, where = nil)
       logger.error("#{"[#{where}] " if where}#{err.class}: #{err.message}")

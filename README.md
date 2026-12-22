@@ -71,6 +71,16 @@ In the REPL:
 
 If a pattern has an error, Plink prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern starts failing later on, Plink falls back to the last good pattern in that slot.
 
+Some mistakes don't raise an error but would play wrong or silently, so Plink warns about them once when you enter the line:
+
+```
+plink: warning: unknown control :gian (did you mean :gain?)
+plink: warning: s(...) got a control map {value: "hh", gain: 0.8} instead of sound names; check the parentheses, e.g. s("...").gain(0.8)
+plink: warning: fast("x"): expected a number, so the pattern is silent
+```
+
+An unknown control name that isn't close to a known one isn't flagged, so custom synth parameters work without warnings.
+
 ## Writing patterns
 
 **Strings are mini-notation, everywhere.** Anywhere a pattern is expected, you can also pass a number, an array (a sequence), or a range (`0..7`).

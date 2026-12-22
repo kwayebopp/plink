@@ -67,6 +67,7 @@ module Plink
         pat = Plink.ctrl(kw) if pat.nil? && !kw.empty?
         return REPL.scheduler.slots[id]&.pattern if pat.nil?
 
+        Plink.reset_warnings
         REPL.scheduler.set(id, pat)
         REPL.scheduler.start
         Played.new(id, pat)
