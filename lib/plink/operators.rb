@@ -175,7 +175,8 @@ module Plink
     def /(other) = div_in(other)
     def %(other) = mod_in(other)
     def **(other) = pow_in(other)
-    def -@ = fmap(&:-@)
+    # Negates numbers; on control maps, inverts the note around C (mirror(0)).
+    def -@ = mirror(0)
 
     # `a >> b`: structure from a, values from b (Tidal's `#` / `|>`).
     def >>(other) = set_in(other)
