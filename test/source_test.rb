@@ -24,6 +24,8 @@ class SourceTest < Minitest::Test
     assert_equal [%w[0 bd], %w[1 bd]], words('s("bd").n("<0 1>")', cycles: 2)
     assert_equal [%w[bd], %w[sn]], words("s 'bd sn'", line: 7)
     assert_equal [%w[bd], %w[sn]], words("s %(bd sn)")
+    assert_equal [%w[0 2]] * 3, words('n("0 .. 2")').map(&:sort)
+    assert_equal [%w[2 bd]] * 2, words('s("bd*2")').map(&:sort)
   end
 
   def test_columns_count_code_points

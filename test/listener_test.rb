@@ -199,6 +199,7 @@ class ListenerTest < Minitest::Test
     assert_match(/on must be/, ask(sock, op: "highlights")["error"])
     assert_match(/unknown op/, ask(sock, op: "nope", on: true)["error"])
     refute ask(client(token: nil), op: "highlights", on: true)["ok"]
+    assert ask(client(token: nil), op: "highlights", on: true, token: "secret")["ok"]
   end
 
   def test_errors_keep_their_lines_with_a_gen
