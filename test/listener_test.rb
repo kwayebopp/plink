@@ -149,6 +149,64 @@ class ListenerTest < Minitest::Test
     end
   end
 
+  def highlights(editor, code, **)
+    ask(editor, op: "highlights", on: true)
+    run_code(code, sock: editor, **)
+    receive(editor)
+  end
+
+  def test_highlights
+    got = highlights(client, 'd1 s("bd*16").color("red").legato(2)', source: "set.rb", line: 6, gen: 3)
+    assert_equal %w[highlight d1 red], got.values_at("event", "slot", "color")
+    assert_includes got["ranges"], ["set.rb", 3, 6, 6, 8]
+    assert_equal got["ranges"].uniq, got["ranges"]
+    assert_in_delta Time.now.to_f + 0.2, got["time"], 0.3
+    assert_in_delta 0.25, got["dur"]
+  end
+
+  def test_highlights_follow_nudge
+    got = highlights(client, 'd1 s("bd*16").nudge(5)', gen: 1)
+    assert_in_delta Time.now.to_f + 5.2, got["time"], 0.3
+  end
+
+  def test_highlights_of_once_have_no_slot
+    got = highlights(client, 'cps 4; once s("bd*4")', gen: 1)
+    assert_equal ["highlight", nil, nil], got.values_at("event", "slot", "color")
+  end
+
+  # The warning comes last, so no highlight came before it.
+  def assert_no_highlights(sock)
+    sleep 0.2
+    Plink.notify(:warning, nil, "last")
+    assert_equal "warning", receive(sock)["event"]
+  end
+
+  def test_no_highlights_unless_asked_or_without_a_gen
+    log = client
+    editor = client
+    ask(editor, op: "highlights", on: true)
+    run_code('d1 s("bd*32")', sock: editor)
+    assert_no_highlights(editor)
+    assert_equal "warning", receive(log)["event"]
+    assert ask(editor, op: "highlights", on: false)["ok"]
+    run_code('d1 s("bd*32")', sock: editor, gen: 1)
+    assert_no_highlights(editor)
+  end
+
+  def test_highlights_requests
+    sock = client
+    assert_equal({ "id" => 4, "ok" => true }, ask(sock, id: 4, op: "highlights", on: true))
+    assert_match(/on must be/, ask(sock, op: "highlights")["error"])
+    assert_match(/unknown op/, ask(sock, op: "nope", on: true)["error"])
+    refute ask(client(token: nil), op: "highlights", on: true)["ok"]
+  end
+
+  def test_errors_keep_their_lines_with_a_gen
+    reply = run_code("d1 s(\"bd\")\nd2 s(\"bd [\")", source: "set.rb", line: 10, gen: 1)
+    assert_equal 11, reply["errors"].first["line"]
+    assert_match(/  bd \[\n/, reply["error"])
+  end
+
   def test_a_client_that_never_reads_cant_block_events
     client
     Timeout.timeout(5) { 5000.times { Plink.notify(:warning, nil, "x" * 1000) } }

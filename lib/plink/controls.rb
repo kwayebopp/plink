@@ -28,7 +28,7 @@ module Plink
       progNum rate real release resonance ring ringdf ringf room sagogo sclap sclaves scram scrash seconds
       semitone shape size slide smear songPtr speed squiz stepsPerOctave stutterdepth stuttertime sustain
       sustainpedal timescale timescalewin tomdecay tremolodepth tremolorate triode tsdelay uid unit val
-      vcfegint vcoegint velocity voice vowel waveloss xsdelay bank clip duration
+      vcfegint vcoegint velocity voice vowel waveloss xsdelay bank clip duration color
     ].freeze
 
     ALIASES = {
@@ -36,7 +36,7 @@ module Plink
       bpf: :bandf, bpq: :bandq, sz: :size, dt: :delaytime, dfb: :delayfeedback, att: :attack, rel: :release,
       sus: :sustain, dec: :decay, vel: :velocity, accel: :accelerate, legato: :legato, number: :n,
       phasr: :phaserrate, phasdp: :phaserdepth, tremr: :tremolorate, tremdp: :tremolodepth, dist: :distort,
-      lpenv: :cutoffegint, voi: :voice, up: :note
+      lpenv: :cutoffegint, voi: :voice, up: :note, colour: :color
     }.freeze
 
     # Names that can't be top-level methods (Ruby keywords, Kernel methods we

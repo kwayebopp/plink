@@ -1,6 +1,6 @@
 # Live highlighting: a proposal for Plink and Ebb
 
-Status: proposal. Only the evaluation port (part 4) is built, in Plink: see [listen.md](listen.md).
+Status: Plink's side (positions, highlight messages and the evaluation port) is built. [listen.md](listen.md) describes the messages as built, and wins where this page differs. Highlights travel over the connection an editor already has, not over UDP as first planned here: two editors can't both receive on one UDP port.
 
 While a pattern plays, Strudel outlines each word of mini-notation at the moment it sounds. This proposal brings the same thing to Plink and Ebb. It uses one message format that both engines send, so one editor plugin works with either, and with any other client of Ebb's pattern server.
 
@@ -31,7 +31,7 @@ Code points avoid the byte-versus-UTF-16 difference between editors; each plugin
 
 Strings with escapes or interpolation get no positions in either engine, because their text in the file differs from their value.
 
-**Plink.** Ruby includes Prism, its parser. When Plink evaluates code, it parses it with Prism and finds each string literal's line and column (`content_loc.start_line` and `start_character_column`, which counts code points; `start_column` counts bytes). It passes them to the mini-notation parser, which already takes an offset (`Mini.mini(src, offset:)`) and already counts code points. `%()` strings work like `"..."`.
+**Plink.** Ruby includes Prism, its parser. When Plink evaluates code, it parses it with Prism and finds each string literal's line and column (`content_loc.start_line` and `start_character_column`, which counts code points; `start_column` counts bytes). It then wraps each literal in a call that attaches its position to the string, as Strudel's transpiler does, and the mini-notation parser adds that position to each word's. `%()` strings work like `"..."`.
 
 **Ebb, for Elixir code.** In compiled code, a sigil's argument carries `[line:, column:]` metadata, where `column` is the 1-based column of the `~`; for `~m"..."` the text starts at 0-based column `column + 1`. Modifiers come after the string, so they don't shift it. Two caveats: a heredoc `~m"""` gives the opening line and the text starts on the next one, and code run through `Code.eval_string` (so IEx too) has lines but no columns. Ebb's own evaluation path therefore parses with `Code.string_to_quoted!(code, columns: true)` and runs the result with `Code.eval_quoted`.
 
@@ -54,7 +54,7 @@ Ebb adds `loc` to the word positions as it builds the pattern. A plain string st
 When an engine sends an event to SuperDirt, it also sends a highlight message for it. Both engines already work ahead of time, so the message arrives before the sound.
 
 ```json
-{"slot": "d1",
+{"event": "highlight", "slot": "d1",
  "ranges": [["dilla.rb", 3, 6, 8, 10], ["lib/kit.rb", 1, 2, 15, 16]],
  "time": 1766431200.25, "dur": 0.17, "color": null}
 ```
@@ -69,7 +69,7 @@ When an engine sends an event to SuperDirt, it also sends a highlight message fo
 
 Each range names its own source, because one event can combine strings from different files: a pattern defined in one file and played from another, or two editor buffers.
 
-`time` is wall-clock time, so the editor needs no shared clock. Both engines run on monotonic clocks, so they convert to Unix time when the packet is sent, not when the event is computed. A scheduler that skips events after a stall then can't send stale highlights. Messages go as JSON, one per UDP datagram, to `127.0.0.1:6014` by default. Nothing is sent unless something asked for highlights, so a performance without an editor plugin pays nothing. Events without positions send nothing.
+`time` is wall-clock time, so the editor needs no shared clock. Both engines run on monotonic clocks, so they convert to Unix time when the packet is sent, not when the event is computed. A scheduler that skips events after a stall then can't send stale highlights. Messages go as JSON lines to the connections that asked for them. Nothing is sent unless something asked for highlights, so a performance without an editor plugin pays nothing. Events without positions send nothing.
 
 The rate is low: eight hi-hats a cycle in four slots at 0.5 cps is 16 messages a second.
 
@@ -92,13 +92,13 @@ To let a plugin evaluate code, each engine accepts it over a local socket.
 
 An evaluation port runs any code it is sent, so it is off unless asked for, listens only on loopback, and takes a token like Ebb's `server_token`.
 
-- **Plink:** `plink --listen [port]` reads JSON requests such as `{"eval": "d1 s(\"bd sn\")", "source": "dilla.rb", "line": 6, "gen": 3, "token": "..."}`. It evaluates the code as the REPL would and replies with the slots played and any errors. Failures on a later cycle are pushed on the open connection. This much is built, and [listen.md](listen.md) describes it. Still to come: offsetting word positions by `line`, and using `gen`. When Plink plays on Ebb, the same request sends trees with `loc` positions and the `gen`.
+- **Plink:** `plink --listen [port]` reads JSON requests such as `{"eval": "d1 s(\"bd sn\")", "source": "dilla.rb", "line": 6, "gen": 3, "token": "..."}`. It evaluates the code as the REPL would and replies with the slots played and any errors. Failures on a later cycle are pushed on the open connection. This much is built, and [listen.md](listen.md) describes it. Word positions are offset by `line` and carry the `gen`. Still to come: when Plink plays on Ebb, the same request will send trees with `loc` positions and the `gen`.
 - **Ebb:** the pattern server never evaluates code strings, and gets no `eval` op. For Elixir code, Ebb adds a function such as `Ebb.Live.eval_source(code, source, line, gen)`, which parses with columns, sets the source and gen for the patterns it plays, and evaluates. A plugin calls it through the user's own node (`iex --sname` and a remote shell or `:rpc`, which Erlang's cookie authenticates), not through the pattern server.
 
 ## Order of work
 
 1. Plink: the `--listen` evaluation port. Done.
-2. Plink: Prism positions for evaluated code, and highlight messages from the local scheduler. Test them with a tiny UDP listener that prints what it gets.
+2. Plink: Prism positions for evaluated code, and highlight messages from the local scheduler. Done.
 3. A first editor plugin. It shouldn't assume modal editing.
 4. Ebb: `{"mini", "loc"}` strings and a request `gen` in trees, and highlight messages from Ebb's scheduler. Plink then sends `loc` and `gen` when playing on Ebb.
 5. Ebb: positions for Elixir code through `~m` and `Ebb.Live.eval_source`.
@@ -106,6 +106,4 @@ An evaluation port runs any code it is sent, so it is off unless asked for, list
 ## Open questions
 
 - Which editor first: VS Code, Neovim or Zed?
-- Port 6014 looks free: Ebb binds UDP 6010 and TCP 6013, Tidal's listener uses 6011 and 6012, and SuperCollider uses 57110 and 57120. The plugin binds 6014; the engines only send to it.
-- Whether highlighting is on by default once a plugin asks for it, or needs a flag.
 - Positions for strings Plink builds itself, such as the patterns `arp` makes from chord names: events from them keep the chord's position, which is probably what people want.

@@ -263,8 +263,9 @@ module Plink
     end
 
     class Compiler
-      def initialize(offset = 0)
+      def initialize(offset = 0, place = nil)
         @offset = offset
+        @place = place
       end
 
       def compile(node)
@@ -281,7 +282,8 @@ module Plink
       def atom(node)
         return Plink.silence if ["~", "-"].include?(node.source)
 
-        Plink.pure(Mini.value(node.source)).with_loc(node.start + @offset, node.stop + @offset)
+        at = @place&.range(node.start, node.stop)
+        Plink.pure(Mini.value(node.source)).with_loc(node.start + @offset, node.stop + @offset, at:)
       end
 
       def apply_ops(child_node, pat)
@@ -379,7 +381,7 @@ module Plink
     def parse(src) = Parser.new(src).parse
 
     # Parses +src+ into a pattern. +offset+ shifts source locations.
-    def mini(src, offset: 0) = Compiler.new(offset).compile(parse(src))
+    def mini(src, offset: 0) = Compiler.new(offset, Source.place(src)).compile(parse(src))
   end
 
   self.string_parser = ->(s) { Mini.mini(s) }

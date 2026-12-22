@@ -138,8 +138,9 @@ module Plink
 
     def strip_context = with_hap { |h| h.set_context(Hap::EMPTY) }
 
-    def with_loc(start, stop)
-      loc = { start:, end: stop }
+    # +at+ is the word's place in the source code, if known (see Source).
+    def with_loc(start, stop, at: nil)
+      loc = { start:, end: stop, at: }.compact
       r = with_context { |c| c.merge(locations: (c[:locations] || []) + [loc]) }
       r._set_pure(@pure_value, loc) if pure?
       r
