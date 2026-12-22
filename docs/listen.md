@@ -84,9 +84,9 @@ An editor can ask to be told which words of mini-notation are sounding:
 
 `line`, `from` and `to` are 0-based and count code points, and `to` is the column after the word. `source` and `gen` are those of the request that evaluated the string, so code evaluated without a `gen` sends no highlights. The code must start at the beginning of its `line`.
 
-Words in `"..."`, `'...'` and `%(...)` count, over several lines too. Strings with escapes or interpolation, heredocs, and strings changed by code don't, and an event with no such words sends nothing.
+Words in `"..."`, `'...'` and `%(...)` count, over several lines too. Strings with escapes or interpolation, and strings changed by code, don't. Neither do heredocs in Plink, though Ebb gives positions inside them. An event with no such words sends nothing.
 
-After `hush` or a new pattern, the highlights already sent for the next moment still stand, as do their sounds. A client that reads too slowly loses highlights first; replies and problems have more room in the queue. Plink playing on Ebb sends no highlights or notes yet.
+After `hush` or a new pattern, the highlights already sent for the next moment still stand, as do their sounds. A client that reads too slowly loses highlights first; replies and problems have more room in the queue. Ebb also closes a connection that stays blocked for a second, so be ready to reconnect. Plink playing on Ebb sends no highlights or notes yet.
 
 ### Notes
 
