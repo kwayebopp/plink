@@ -23,7 +23,7 @@ A connection's first request must include `token`; later ones needn't. A wrong o
 
 ```json
 {"id": 1, "eval": "d1 s(\"bd sn\")", "source": "dilla.rb", "line": 6, "gen": 3}
-{"id": 1, "ok": true, "slots": ["d1"], "value": "d1 ▶ #<Pattern ...>", "output": ""}
+{"id": 1, "ok": true, "slots": ["d1"], "value": "d1 ▶ #<Pattern ...>", "output": "", "gen": 3}
 ```
 
 | request field | meaning |
@@ -31,7 +31,7 @@ A connection's first request must include `token`; later ones needn't. A wrong o
 | `eval` | the code |
 | `source` | optional: a name for it, such as the file's path |
 | `line` | optional: the 0-based line in `source` where the code starts |
-| `gen` | optional: the evaluation's number, for [highlighting](highlighting.md). Not used yet |
+| `gen` | optional: the evaluation's number, for [highlighting](highlighting.md). For now it is only repeated in the reply |
 
 | reply field | meaning |
 |---|---|
@@ -39,12 +39,15 @@ A connection's first request must include `token`; later ones needn't. A wrong o
 | `slots` | the slots it played. Empty for `hush`, `cps`, `once` and the like |
 | `value` | the last value, as the REPL would show it (cut at 2000 characters), or `null` after an error |
 | `output` | what the code printed, for example with `show` |
+| `gen` | the request's `gen`, if it had one |
 | `error` | only after an error: every message, one after the other |
 | `errors` | only after an error: a list of `{"slot", "line", "message"}` |
 
 `line` in `errors` is 0-based in `source`, or `null` if it isn't known. `slot` is `null` for an error outside a slot.
 
 `d1` reports its own errors and the code after it still runs, so there can be several errors, and `slots` can list slots that did play. Any other error ends the evaluation. That includes a mistake in mini-notation, because `s("bd [")` fails before `d1` sees it.
+
+Ebb's `eval_source` replies with the same `ok`, `slots`, `value`, `gen` and `error`. `output` and `errors` are Plink's own.
 
 Evaluations run one at a time and share local variables. One that takes longer than 10 seconds is stopped with an error. `exit` doesn't stop Plink.
 

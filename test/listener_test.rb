@@ -47,8 +47,8 @@ class ListenerTest < Minitest::Test
   end
 
   def test_eval_plays_a_slot
-    reply = run_code('d1 s("bd sn")', id: 7)
-    assert_equal [7, true, ["d1"]], reply.values_at("id", "ok", "slots")
+    reply = run_code('d1 s("bd sn")', id: 7, gen: 3)
+    assert_equal [7, true, ["d1"], 3], reply.values_at("id", "ok", "slots", "gen")
     assert_match(/\Ad1 ▶ /, reply["value"])
     assert_equal [:d1], @sched.slots.keys
   end

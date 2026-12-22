@@ -170,7 +170,7 @@ module Plink
                        "line must be a whole number, from 0")
       end
 
-      reply(id, **evaluate(code, source || "(listen)", first || 0))
+      reply(id, **evaluate(code, source || "(listen)", first || 0), **(req.key?("gen") ? { gen: req["gen"] } : {}))
     rescue JSON::ParserError, EncodingError
       failure(nil, "not valid JSON")
     end
