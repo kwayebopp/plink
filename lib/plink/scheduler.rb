@@ -211,10 +211,15 @@ module Plink
         !slot.pattern.nil?
       end
       what = "#{e.class}: #{e.message}"
-      Plink.logger.error("#{id} failed: #{what}; back to its previous pattern") if fell_back == true
-      return [].tap { Plink.logger.error("#{id} stopped: #{what}") } unless fell_back
+      problem(:failed, id, "#{what}; back to its previous pattern") if fell_back == true
+      return [].tap { problem(:stopped, id, what) } unless fell_back
 
       retry
+    end
+
+    def problem(event, id, message)
+      Plink.logger.error("#{id} #{event}: #{message}")
+      Plink.notify(event, id, message)
     end
 
     # After a stall (laptop sleep, a slow pattern, GC) the span since the
@@ -226,7 +231,9 @@ module Plink
       lag = now - @clock.time_at(from)
       return from if lag <= [@latency, 2 * @interval].max
 
-      Plink.logger.warn(format("clock fell behind by %.1f s; skipped the missed events", lag))
+      message = format("clock fell behind by %.1f s; skipped the missed events", lag)
+      Plink.logger.warn(message)
+      Plink.notify(:warning, nil, message)
       nil
     end
 

@@ -24,13 +24,34 @@ module Plink
     def warn_once(key, message)
       @warned_lock ||= Mutex.new
       first = @warned_lock.synchronize { (@warned ||= Set.new).add?(key) }
-      logger.warn(message) if first
+      return unless first
+
+      logger.warn(message)
+      notify(:warning, nil, message)
     end
 
     def reset_warnings = @warned_lock&.synchronize { @warned&.clear }
 
     def log_error(err, where = nil)
       logger.error("#{"[#{where}] " if where}#{err.class}: #{err.message}")
+      notify(:error, nil, "#{err.class}: #{err.message}")
+    end
+
+    # Calls the block with each problem that shows up while playing, as
+    # { event:, slot:, message: }: a slot that "failed" or "stopped", a
+    # "warning" or an "error". It runs on the scheduler thread, so it must
+    # be quick. Returns the handler, for #off_event.
+    def on_event(&handler)
+      @event_handlers = [*@event_handlers, handler]
+      handler
+    end
+
+    def off_event(handler) = @event_handlers = [*@event_handlers] - [handler]
+
+    # A failed `once` has no slot of its own, so its slot is nil, as in Ebb.
+    def notify(event, slot, message)
+      slot = nil if slot.to_s.start_with?("once_")
+      @event_handlers&.each { it.call({ event: event.to_s, slot: slot&.to_s, message: }) }
     end
 
     # Plays patterns at the same time.

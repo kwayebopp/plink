@@ -1,0 +1,242 @@
+# frozen_string_literal: true
+
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
+#
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
+# GNU Affero General Public License as published by the Free Software Foundation, either
+# version 3 of the License, or (at your option) any later version. See LICENSE.
+
+require "fileutils"
+require "json"
+require "openssl"
+require "securerandom"
+require "socket"
+require "stringio"
+require "plink/repl"
+
+module Plink
+  # Evaluates code sent by an editor (`plink --listen`), as the REPL would.
+  # See docs/listen.md for the protocol: one JSON object per line over TCP.
+  #
+  # It runs any code it is sent, so it listens on loopback only and every
+  # connection has to give the token first.
+  class Listener
+    PORT = 6015
+    MAX_LINE = 1024 * 1024
+    MAX_VALUE = 2000
+    EVAL_TIMEOUT = 10
+    # Messages waiting for a client that doesn't read. Past this, new ones are dropped.
+    MAX_WAITING = 1000
+
+    class Error < StandardError; end
+
+    # A connection. Messages go out through a queue and a writer thread, so
+    # a client that stops reading can't hold up the scheduler thread, which
+    # sends events.
+    class Client
+      attr_accessor :authed
+
+      def initialize(sock)
+        @sock = sock
+        @queue = Queue.new
+        @writer = Thread.new do
+          while (msg = @queue.pop)
+            @sock.write("#{JSON.generate(msg)}\n")
+          end
+        rescue IOError, SystemCallError
+          nil
+        ensure
+          @sock.close
+        end
+      end
+
+      def send(msg)
+        @queue << msg if @queue.size < MAX_WAITING
+      rescue ClosedQueueError
+        nil
+      end
+
+      # The next line, or nil at the end. Raises Error on one that's too long.
+      def read
+        line = @sock.gets("\n", MAX_LINE)
+        if line && line.bytesize >= MAX_LINE && !line.end_with?("\n")
+          raise Error,
+                "request longer than #{MAX_LINE} bytes"
+        end
+
+        line
+      end
+
+      # Sends what is waiting, then closes.
+      def finish = @queue.close
+
+      def close
+        @queue.close
+        @writer.kill
+        @sock.close
+      end
+    end
+
+    attr_reader :port, :token, :token_file
+
+    # Takes the port at once, so a port in use shows before SuperDirt starts;
+    # clients are served from #start on.
+    def initialize(port: PORT, token: nil, dir: Listener.state_dir, timeout: EVAL_TIMEOUT)
+      @token = token.to_s.empty? ? SecureRandom.hex(16) : token
+      @timeout = timeout
+      @server = TCPServer.new("127.0.0.1", port)
+      @port = @server.addr[1]
+      @token_file = File.join(dir, "listen-#{@port}.token")
+      write_token(dir)
+      @clients = []
+      @lock = Mutex.new
+      @eval_lock = Mutex.new
+    rescue SystemCallError => e
+      @server&.close
+      raise Error, "can't listen on port #{port}: #{e.message}"
+    end
+
+    def self.state_dir
+      base = ENV["XDG_STATE_HOME"].to_s
+      base = File.join(Dir.home, ".local", "state") if base.empty?
+      File.join(base, "plink")
+    end
+
+    def start
+      @handler = Plink.on_event { |event| broadcast(event) }
+      @thread = Thread.new do
+        loop do
+          sock = @server.accept
+          Thread.new { serve(sock) }
+        end
+      rescue IOError, SystemCallError
+        nil # closed by #stop
+      end
+      self
+    end
+
+    def stop
+      Plink.off_event(@handler)
+      @server.close
+      @thread&.join(1)
+      @lock.synchronize { @clients.dup }.each(&:close)
+      File.delete(@token_file) if File.exist?(@token_file) && File.read(@token_file) == @token
+    end
+
+    private
+
+    # Only the user can read the file. It is made anew, so permissions left
+    # by an older file don't matter.
+    def write_token(dir)
+      FileUtils.mkdir_p(dir, mode: 0o700)
+      FileUtils.rm_f(@token_file)
+      File.open(@token_file, File::WRONLY | File::CREAT | File::EXCL, 0o600) { it.write(@token) }
+    end
+
+    def broadcast(event)
+      @lock.synchronize { @clients.select(&:authed) }.each { it.send(event) }
+    end
+
+    def serve(sock)
+      client = Client.new(sock)
+      @lock.synchronize { @clients << client }
+      while (line = client.read)
+        client.send(answer(client, line))
+        break unless client.authed
+      end
+    rescue Error => e
+      client.send({ ok: false, error: e.message })
+    rescue IOError, SystemCallError
+      nil
+    ensure
+      @lock.synchronize { @clients.delete(client) }
+      client&.finish
+    end
+
+    def answer(client, line)
+      req = JSON.parse(line)
+      return failure(nil, "a request must be a JSON object") unless req.is_a?(Hash)
+
+      id = req["id"]
+      client.authed ||= OpenSSL.secure_compare(req["token"].to_s, @token)
+      return failure(id, "wrong or missing token (it is in #{@token_file})") unless client.authed
+      return reply(id, ok: true, version: VERSION) unless req.key?("eval")
+
+      code, source, first = req.values_at("eval", "source", "line")
+      return failure(id, "eval must be a string") unless code.is_a?(String)
+      return failure(id, "source must be a string") unless source.nil? || source.is_a?(String)
+      unless first.nil? || (first.is_a?(Integer) && first >= 0)
+        return failure(id,
+                       "line must be a whole number, from 0")
+      end
+
+      reply(id, **evaluate(code, source || "(listen)", first || 0))
+    rescue JSON::ParserError, EncodingError
+      failure(nil, "not valid JSON")
+    end
+
+    def reply(id, **fields) = id.nil? ? fields : { id:, **fields }
+    def failure(id, message) = reply(id, ok: false, error: message)
+
+    # One evaluation at a time. It gets its own thread, so code that never
+    # returns can be stopped; the music plays on meanwhile.
+    def evaluate(code, source, first)
+      @eval_lock.synchronize do
+        run = REPL::Evaluation.new
+        value = nil
+        output = capture_stdout do
+          worker = Thread.new { value = run_code(run, code, source, first) }
+          unless worker.join(@timeout)
+            worker.kill
+            run.error("still running after #{@timeout} s, so it was stopped")
+          end
+        end
+        result(run, value, output, source)
+      end
+    end
+
+    def run_code(run, code, source, first)
+      Thread.current.report_on_exception = false
+      REPL.record(run) do
+        show(TOPLEVEL_BINDING.eval(code, source, first + 1))
+      rescue SystemExit
+        run.error("exit doesn't quit plink from here; stop the plink process instead")
+        nil
+      rescue Exception => e # rubocop:disable Lint/RescueException
+        REPL.report(e)
+      end
+    end
+
+    # The value as the REPL shows it, cut short if it's long.
+    def show(value)
+      text = value.inspect.scrub
+      text.size > MAX_VALUE ? "#{text[0, MAX_VALUE]}…" : text
+    end
+
+    def result(run, value, output, source)
+      errors = run.errors.map { |e| { slot: e[:slot], line: error_line(e, source), message: e[:message] } }
+      res = { ok: errors.empty?, slots: run.slots.uniq, value:, output: output.scrub }
+      errors.empty? ? res : res.merge(error: errors.map { it[:message] }.join("\n"), errors:)
+    end
+
+    # Where in the source an error came from, as a 0-based line, if known:
+    # where it was raised, or else the d1 call that reported it.
+    def error_line(entry, source)
+      err = entry[:error]
+      places = [*(err.message if err.is_a?(SyntaxError)), *err&.backtrace,
+                *(err.raised_from if err.is_a?(Mini::ParseError)), *entry[:from]]
+      at = places.filter_map { it[/\A#{Regexp.escape(source)}:(\d+)/, 1] }.first
+      at && (at.to_i - 1)
+    end
+
+    # What the code prints (`show`, puts) goes in the reply, and to the terminal too.
+    def capture_stdout
+      real = $stdout
+      $stdout = StringIO.new
+      yield
+      $stdout.string.tap { real.write(it) }
+    ensure
+      $stdout = real
+    end
+  end
+end

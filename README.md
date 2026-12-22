@@ -189,6 +189,10 @@ pat.query_span(0, 4)               # the Haps of cycles 0 to 4
 
 Patterns are immutable functions of time; querying is pure. `Plink::Scheduler` and `Plink::SuperDirt` are separate. An output is anything that responds to `#call(event)`, and a clock is anything that responds to `now`/`cycle_at`/`time_at`/`cps=`. You can plug in MIDI or Ableton Link that way.
 
+### Sending code from an editor
+
+`plink --listen` runs without the REPL and evaluates code that an editor sends to a local port. Replies carry the result and any errors, and failures on a later cycle are pushed as they happen. It needs a token, which Plink writes to a file only you can read. [docs/listen.md](docs/listen.md) describes the messages.
+
 ### Playing on Ebb
 
 [Ebb](https://github.com/kwayebopp/ebb), the Elixir port, runs a pattern server. Plink can send its patterns there and let Ebb's clock play them:
