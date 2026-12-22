@@ -36,7 +36,7 @@ module Cyclone
     Seq = Struct.new(:children, :alignment, :seed, :steps_marker, :steps_per_cycle)
 
     RAND_OFFSET = 0.0003
-    STEP_CHAR = /[\p{L}\p{Nl}0-9~\-#.^_]/
+    STEP_CHAR = /[\p{L}\p{Nl}0-9~\-#.^_']/
 
     class Parser
       def initialize(src)

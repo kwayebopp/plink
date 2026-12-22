@@ -195,6 +195,14 @@ module Cyclone
   step_register(:replicate) { |factor, pat| pat._repeat_cycles(factor)._fast(factor)._expand(factor) }
 
   class Pattern
+    # `extend` is both Strudel's stepwise function and Ruby's Object#extend.
+    alias _cyclone_extend extend
+    def extend(*args, &)
+      return super if args.all?(Module)
+
+      _cyclone_extend(*args, &)
+    end
+
     def stepcat(*others) = Cyclone.stepcat(self, *others)
     def polymeter(*others) = Cyclone.polymeter(self, *others)
   end

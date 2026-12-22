@@ -292,7 +292,7 @@ module Cyclone
         result = []
         until haps.empty?
           a = haps.shift
-          loop do
+          Kernel.loop do
             j = haps.index do |b|
               a.whole == b.whole && a.value == b.value && (a.part.begin == b.part.end || b.part.begin == a.part.end)
             end

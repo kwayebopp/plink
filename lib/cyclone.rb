@@ -22,6 +22,8 @@ require_relative "cyclone/signal"
 require_relative "cyclone/euclid"
 require_relative "cyclone/stepwise"
 require_relative "cyclone/mini"
+require_relative "cyclone/tonal"
+require_relative "cyclone/controls"
 
 # Cyclone: live-code algorithmic patterns in Ruby.
 #
