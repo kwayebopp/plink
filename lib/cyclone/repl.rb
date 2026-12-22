@@ -131,6 +131,8 @@ module Cyclone
     Played = Struct.new(:id, :pattern) do
       def inspect = "#{id} ▶ #{pattern.inspect}"
       alias_method :to_s, :inspect
+      # IRB echoes results with pp, not inspect.
+      def pretty_print(q) = q.text(inspect)
     end
 
     def self.report(err, id = nil)
