@@ -199,3 +199,5 @@ Most of the test suite is ported from Strudel's own tests (`packages/pattern`, `
 Plink ports the design and algorithms of **Strudel** (© Strudel contributors, AGPL-3.0-or-later) and **TidalCycles** (© Tidal contributors, GPL-3.0). Many thanks to Alex McLean and everyone in the Tidal and Strudel communities.
 
 Plink is free software under the **GNU Affero General Public License v3.0 or later**; see [LICENSE](LICENSE).
+
+Why AGPL rather than Tidal's GPL v3? Much of Plink is ported from Strudel, which is AGPL v3, so Plink has to be AGPL v3 too. GPL v3 and AGPL v3 are written to be combined (section 13 of each), so this also respects Tidal's license.

@@ -1,6 +1,12 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
+#
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
+# GNU Affero General Public License as published by the Free Software Foundation, either
+# version 3 of the License, or (at your option) any later version. See LICENSE.
+
 # plink [file.rb ...] [--watch] [--host H] [--port P] [--cps N] [--no-boot]
 #
 # Starts a live-coding REPL connected to SuperDirt. Unless SuperDirt is
