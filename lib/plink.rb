@@ -26,9 +26,11 @@ require_relative "plink/tonal"
 require_relative "plink/controls"
 require_relative "plink/sampling"
 require_relative "plink/extras"
+require_relative "plink/tree"
 require_relative "plink/osc"
 require_relative "plink/scheduler"
 require_relative "plink/superdirt"
+require_relative "plink/ebb"
 
 # Plink: live-code algorithmic patterns in Ruby.
 #

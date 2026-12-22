@@ -31,6 +31,8 @@ OptionParser.new do |o|
   o.on("--port PORT", Integer, "SuperDirt port (57120)") { opts[:port] = it }
   o.on("--cps CPS", Float, "cycles per second (0.5)") { opts[:cps] = it }
   o.on("--latency SECONDS", Float, "how far ahead events are sent (0.2)") { opts[:latency] = it }
+  o.on("--ebb [HOST:PORT]", "play on an Ebb pattern server (127.0.0.1:6013)") { opts[:ebb] = it || "127.0.0.1:6013" }
+  o.on("--ebb-token TOKEN", "token for an Ebb server that asks for one") { opts[:ebb_token] = it }
   o.on("-w", "--watch", "re-evaluate files when they change") { opts[:watch] = true }
   o.on("--no-repl", "don't start the REPL (with --watch)") { opts[:repl] = false }
   o.on("--[no-]boot", "start SuperCollider + SuperDirt if not running (default: yes)") { opts[:boot] = it }
@@ -81,13 +83,22 @@ rescue Plink::Boot::Error => e
   nil
 end
 
-boot_superdirt(opts)
-
-Plink::REPL.scheduler = Plink::Scheduler.new(
-  clock: Plink::Clock.new(cps: opts[:cps]),
-  latency: opts[:latency],
-  outputs: [Plink::SuperDirt.new(host: opts[:host], port: opts[:port])]
-)
+if opts[:ebb]
+  # Ebb plays the patterns and talks to SuperDirt itself.
+  begin
+    Plink.connect(opts[:ebb], token: opts[:ebb_token])
+  rescue Plink::Ebb::Error => e
+    warn "\e[31m#{e.message}\e[0m"
+    exit 1
+  end
+else
+  boot_superdirt(opts)
+  Plink::REPL.scheduler = Plink::Scheduler.new(
+    clock: Plink::Clock.new(cps: opts[:cps]),
+    latency: opts[:latency],
+    outputs: [Plink::SuperDirt.new(host: opts[:host], port: opts[:port])]
+  )
+end
 main = Plink::REPL.install
 
 evaluate = lambda do |file|
@@ -122,7 +133,8 @@ unless opts[:repl]
 end
 
 require "irb"
-puts "\e[1mplink #{Plink::VERSION}\e[0m — SuperDirt at #{opts[:host]}:#{opts[:port]}, cps #{opts[:cps]}"
+where = opts[:ebb] ? Plink::REPL.scheduler.to_s : "SuperDirt at #{opts[:host]}:#{opts[:port]}, cps #{opts[:cps]}"
+puts "\e[1mplink #{Plink::VERSION}\e[0m — #{where}"
 puts "try: d1 s \"bd*2 [sn cp]\"   ·   hush   ·   cps 0.6"
 main.define_singleton_method(:q) { exit }
 IRB.setup(nil)

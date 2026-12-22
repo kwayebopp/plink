@@ -220,11 +220,41 @@ module Plink
 
   register(:filter_when) { |test, pat| pat.filter_haps { |h| test.call(h.whole.begin) } }
 
+  # within(a, b, f): f applied to the part of each cycle from a up to (not
+  # including) b. As in Tidal, f gets the whole pattern and its result is
+  # cut to the window, so within(0, 0.5, fast(2)) plays double time in
+  # the first half only.
   register(:within) do |a, b, f, pat|
+    inside = Plink.within_test(a, b)
+    Plink.stack(Plink.to_fn(f).call(pat)._filter_when(inside), pat._filter_when(->(t) { !inside.call(t) }))
+  end
+
+  # Tidal's within': f sees the window zoomed out to a whole cycle, and
+  # its result is squeezed back in, so within_(0, 0.5, fast(2)) plays the
+  # first half twice over in that half.
+  register(:within_) do |a, b, f, pat|
+    inside = Plink.within_test(a, b)
+    zoomed = Plink.reify(Plink.to_fn(f).call(pat._zoom(a, b)))._compress(a, b)
+    Plink.stack(zoomed._filter_when(inside), pat._filter_when(->(t) { !inside.call(t) }))
+  end
+
+  # Strudel's within: the events starting from a up to and including b
+  # are picked out and given to f, and f's result isn't cut back, so
+  # within_split(0, 0.5, fast(2)) spreads the sped-up events over the cycle.
+  register(:within_split) do |a, b, f, pat|
     a = R.to_r(a)
     b = R.to_r(b)
     inside = ->(t) { (p = R.cycle_pos(t)) >= a && p <= b }
     Plink.stack(Plink.to_fn(f).call(pat._filter_when(inside)), pat._filter_when(->(t) { !inside.call(t) }))
+  end
+
+  class << self
+    # Whether time t falls in [a, b) of its cycle.
+    def within_test(a, b)
+      a = R.to_r(a)
+      b = R.to_r(b)
+      ->(t) { (p = R.cycle_pos(t)) >= a && p < b }
+    end
   end
 
   register(:beat) do |t, div, pat|
@@ -267,8 +297,57 @@ module Plink
        .with_hap { |h| Hap.new(h.whole, h.part, h.value.value, h.combine_context(h.value)) }
   end
 
-  register(:arp, patternify: false) do |indices, pat|
-    pat.arp_with(->(haps) { indices.fmap { |i| haps[i.to_i % haps.size] } })
+  # Tidal's arpeggio modes, from Sound.Tidal.UI's _arp.
+  ARP_MODES = lambda do
+    converge = lambda { |xs|
+      if xs.empty?
+        []
+      else
+        [xs.first, *(xs.size > 1 ? [xs.last, *converge.call(xs[1..-2])] : [])]
+      end
+    }
+    pinkyup = ->(xs) { xs[0..-2].flat_map { [it, xs.last] } }
+    thumbup = ->(xs) { xs.drop(1).flat_map { [xs.first, it] } }
+    {
+      "up" => ->(xs) { xs },
+      "down" => lambda(&:reverse),
+      "updown" => ->(xs) { xs[0..-2] + xs.reverse[0..-2] },
+      "downup" => ->(xs) { xs.reverse[0..-2] + xs[0..-2] },
+      "up&down" => ->(xs) { xs + xs.reverse },
+      "down&up" => ->(xs) { xs.reverse + xs },
+      "converge" => converge,
+      "diverge" => ->(xs) { converge.call(xs).reverse },
+      "disconverge" => ->(xs) { converge.call(xs) + converge.call(xs).reverse.drop(1) },
+      "pinkyup" => pinkyup,
+      "pinkyupdown" => ->(xs) { pinkyup.call(xs)[0..-2] + pinkyup.call(xs).reverse[0..-2] },
+      "thumbup" => thumbup,
+      "thumbupdown" => ->(xs) { thumbup.call(xs)[0..-2] + thumbup.call(xs).reverse[0..-2] }
+    }.freeze
+  end.call
+
+  # arp("0 2 1") picks each chord's notes by index (Strudel); arp("<up
+  # diverge>") plays them in one of Tidal's orders, spread over the chord.
+  register(:arp, patternify: false) do |modes, pat|
+    pat.arp_with(lambda do |haps|
+      # Each mode event carries its own span, so an index's note lands on it.
+      modes.with_hap { |h| Hap.new(h.whole, h.part, [h.value, h.whole], h.context) }.fmap do |m, mw|
+        if m.is_a?(String) || m.is_a?(Symbol)
+          order = ARP_MODES.fetch(m.to_s) do
+            Plink.warn_once([:arp, m], "arp: unknown mode #{m.inspect}, playing \"up\"")
+            ARP_MODES["up"]
+          end
+          notes = order.call(haps)
+          span = haps.first.whole
+        else
+          notes = [haps[m.to_i % haps.size]]
+          span = mw
+        end
+        next Plink.silence if notes.empty? || span.nil?
+
+        b = span.begin - span.begin.floor
+        Plink.fastcat(*notes.map { Plink.pure(it) })._compress(b, b + (span.end - span.begin))
+      end.inner_join
+    end)
   end
 
   class << self

@@ -159,7 +159,7 @@ d1 "0 2 4".scale(:minor).n.s("superpiano")
 ### Functions
 
 - **Time:** `fast slow hurry early late rev revv palindrome iter iter_back ply ply_with linger rot rolled rolled_by zoom compress focus inside outside ribbon repeat_cycles swing swing_by press segment/seg`
-- **Conditional:** `every first_of last_of when within chunk chunk_back fast_chunk sometimes often rarely almost_never almost_always some_cycles/somecycles never always fix unfix contrast sew stitch`
+- **Conditional:** `every first_of last_of when within within_ within_split chunk chunk_back fast_chunk sometimes often rarely almost_never almost_always some_cycles/somecycles never always fix unfix contrast sew stitch`
 - **Structure:** `struct mask euclid euclid_rot euclid_off/eoff euclid_full euclid_legato off superimpose echo stut echo_with ghost ghost_by ghost_with layer stack fastcat/seq slowcat/cat timecat/stepcat arrange polymeter/pm brak bite`
 - **Stepwise:** `pace take drop expand contract extend replicate stepalt stepearly steplate stack_left stack_right stack_center`
 - **Random:** `rand irand perlin choose wchoose randcat/cycle_choose degrade degrade_by shuffle scramble seed`
@@ -189,9 +189,22 @@ pat.query_span(0, 4)               # the Haps of cycles 0 to 4
 
 Patterns are immutable functions of time; querying is pure. `Plink::Scheduler` and `Plink::SuperDirt` are separate. An output is anything that responds to `#call(event)`, and a clock is anything that responds to `now`/`cycle_at`/`time_at`/`cps=`. You can plug in MIDI or Ableton Link that way.
 
+### Playing on Ebb
+
+[Ebb](https://github.com/kwayebopp/ebb), the Elixir port, runs a pattern server. Plink can send its patterns there and let Ebb's clock play them:
+
+```sh
+plink --ebb                 # 127.0.0.1:6013; or --ebb host:port --ebb-token T
+```
+
+Or, from a running REPL, `connect "127.0.0.1:6013"`. `d1`, `once`, `hush`, `unhush`, `mute`, `solo` and `cps` then go to Ebb. Errors come back in one line, and the slot keeps its old pattern, as it does locally.
+
+A pattern goes over as a tree of calls (`pat.to_tree`), so it can only use functions Ebb has, and a block passed to a function must make one call on its pattern (`every(3) { it.rev }`, not `{ it.rev.fast(2) }`). `fmap` and plain Ruby blocks can't be sent.
+
 ## Differences from Tidal and Strudel
 
 - Names are snake_case (`degrade_by`, `jux_by`), with camelCase aliases where Strudel spells them that way.
+- `within` follows Tidal: the function gets the whole pattern and its result is cut to the window, end excluded. `within_` is Tidal's `within'` (the window is zoomed, changed and squeezed back), and `within_split` is Strudel's `within` (the window's events, end included, are picked out first and the function's result isn't cut back).
 - Truthiness follows Tidal: `0`, `false` and `nil` count as false in `struct`, `mask`, `when` and friends.
 - There is no Ableton Link yet; the clock is a native monotonic clock.
 - Random numbers match Strudel's default ("legacy") generator, so `rand`, `?` and `|` give the same results as Strudel.
