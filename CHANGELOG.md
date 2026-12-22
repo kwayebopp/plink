@@ -2,7 +2,7 @@
 
 ## [0.2.0] - 2026-12-22
 
-A full rewrite.
+A full rewrite, and a new name: the project was called Cyclone up to 0.1.0.
 
 ### Added
 
@@ -17,7 +17,7 @@ A full rewrite.
 - Euclidean rhythms, sample functions (`jux`, `chop`, `striate`, `slice`, `splice`, `loop_at`), note names, chords and scales.
 - A control for every SuperDirt parameter, plus Strudel aliases and a keyword form: `ctrl(s: "bd", room: 0.3)`.
 - Native monotonic clock, lookahead scheduler, pure-Ruby OSC encoder, SuperDirt output.
-- `exe/cyclone` REPL:
+- `exe/plink` REPL:
   - `d1` … `d16`, `hush`, `mute`, `solo`, `cps`, `bpm`, `once`, `fn`
   - String pattern methods (`"bd sn".fast(2).s`)
   - `--watch` mode, for live coding from any editor

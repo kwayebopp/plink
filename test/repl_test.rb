@@ -1,16 +1,16 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require "cyclone/repl"
+require "plink/repl"
 
 class REPLTest < Minitest::Test
   def setup
     @events = []
-    Cyclone::REPL.scheduler = Cyclone::Scheduler.new(outputs: [@events.method(:<<)])
-    @live = Cyclone::REPL.install(Object.new)
+    Plink::REPL.scheduler = Plink::Scheduler.new(outputs: [@events.method(:<<)])
+    @live = Plink::REPL.install(Object.new)
   end
 
-  def teardown = Cyclone::REPL.scheduler.stop
+  def teardown = Plink::REPL.scheduler.stop
 
   def test_d1_sets_and_gets
     @live.d1 @live.s("bd*2 sn")
@@ -36,7 +36,7 @@ class REPLTest < Minitest::Test
     assert_includes err, "expected \"]\""
     assert_includes err, "previous pattern kept playing"
     assert_equal [{ s: "bd" }], first_values(@live.d1)
-    assert_raises(Cyclone::Mini::ParseError) { @live.d1 @live.s("bd [sn") }
+    assert_raises(Plink::Mini::ParseError) { @live.d1 @live.s("bd [sn") }
     assert_equal [{ s: "bd" }], first_values(@live.d1)
   end
 

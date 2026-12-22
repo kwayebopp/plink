@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   class << self
     # Registers a stepwise function: its patterned arguments are joined
     # with step_join, so the result keeps a sensible step count.
@@ -115,10 +115,10 @@ module Cyclone
   class Pattern
     def step_join
       pp = self
-      first = Cyclone.stepcat(*Cyclone.send(:retime, Cyclone.send(:slices, pp.query_span(0, 1)))).steps
+      first = Plink.stepcat(*Plink.send(:retime, Plink.send(:slices, pp.query_span(0, 1)))).steps
       Pattern.new(first) do |st|
         haps = pp._early(Time.sam(st.span.begin)).query(st.set_span(TimeSpan.new(0, 1)))
-        Cyclone.stepcat(*Cyclone.send(:retime, Cyclone.send(:slices, haps))).query(st)
+        Plink.stepcat(*Plink.send(:retime, Plink.send(:slices, haps))).query(st)
       end
     end
 
@@ -158,7 +158,7 @@ module Cyclone
 
   register(:pace) do |target, pat|
     next pat unless pat.steps?
-    next Cyclone.nothing if pat.steps.zero?
+    next Plink.nothing if pat.steps.zero?
 
     target = Time.to_r(target)
     pat._fast(target / pat.steps).set_steps(target)
@@ -169,10 +169,10 @@ module Cyclone
 
   step_register(:take) do |i, pat|
     next pat unless pat.steps?
-    next Cyclone.nothing if pat.steps <= 0
+    next Plink.nothing if pat.steps <= 0
 
     i = Time.to_r(i)
-    next Cyclone.nothing if i.zero?
+    next Plink.nothing if i.zero?
 
     flip = i.negative?
     frac = i.abs / pat.steps
@@ -196,21 +196,21 @@ module Cyclone
 
   class Pattern
     # `extend` is both Strudel's stepwise function and Ruby's Object#extend.
-    alias _cyclone_extend extend
+    alias _plink_extend extend
     def extend(*args, &)
       return super if args.all?(Module)
 
-      _cyclone_extend(*args, &)
+      _plink_extend(*args, &)
     end
 
-    def stepcat(*others) = Cyclone.stepcat(self, *others)
-    def polymeter(*others) = Cyclone.polymeter(self, *others)
+    def stepcat(*others) = Plink.stepcat(self, *others)
+    def polymeter(*others) = Plink.polymeter(self, *others)
   end
 
   module DSL
     %i[stepcat timecat arrange polymeter pm polymeter_steps stepalt stack_left stack_right stack_center
        stack_centre].each do |name|
-      define_method(name) { |*args| Cyclone.public_send(name, *args) }
+      define_method(name) { |*args| Plink.public_send(name, *args) }
     end
   end
 end

@@ -1,17 +1,17 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-require "cyclone"
+require "plink"
 
-module Cyclone
-  # Live-coding commands. `Cyclone::REPL.install` extends the top-level
+module Plink
+  # Live-coding commands. `Plink::REPL.install` extends the top-level
   # object (IRB's `main`) with these and the pattern DSL, without touching
   # Object or Kernel.
   #
@@ -38,18 +38,18 @@ module Cyclone
     # Pattern methods on String, for "bd sn".fast(2).s — only names String
     # doesn't already have, so existing String behaviour is unchanged.
     module StringPatterns
-      def ~@ = Cyclone.reify(self)
-      def pat = Cyclone.reify(self)
+      def ~@ = Plink.reify(self)
+      def pat = Plink.reify(self)
 
       def self.install
         return if String.include?(self)
 
-        names = Cyclone.registry.flat_map { |k, v| [k, *v[:aliases]] } + Controls.all.keys +
+        names = Plink.registry.flat_map { |k, v| [k, *v[:aliases]] } + Controls.all.keys +
                 Operators::OPS.keys + %i[struct mask every jux superimpose layer stack seq cat]
         names.uniq.each do |name|
           next if String.method_defined?(name) || String.private_method_defined?(name) || method_defined?(name)
 
-          define_method(name) { |*args, &blk| Cyclone.reify(self).public_send(name, *args, &blk) }
+          define_method(name) { |*args, &blk| Plink.reify(self).public_send(name, *args, &blk) }
         end
         String.include(self)
       end
@@ -64,7 +64,7 @@ module Cyclone
       # d(:name, pattern): any slot name.
       def d(id, pat = nil, **kw, &blk)
         pat = blk.call if blk
-        pat = Cyclone.ctrl(kw) if pat.nil? && !kw.empty?
+        pat = Plink.ctrl(kw) if pat.nil? && !kw.empty?
         return REPL.scheduler.slots[id]&.pattern if pat.nil?
 
         REPL.scheduler.set(id, pat)
@@ -99,8 +99,8 @@ module Cyclone
 
       # Plays the first cycle of +pat+ once, starting now.
       def once(pat = nil, **kw)
-        pat = Cyclone.ctrl(kw) if pat.nil?
-        pat = Cyclone.reify(pat)
+        pat = Plink.ctrl(kw) if pat.nil?
+        pat = Plink.reify(pat)
         sched = REPL.scheduler
         now = sched.clock.cycle.ceil
         id = :"once_#{now}"
@@ -118,11 +118,11 @@ module Cyclone
       def slots = REPL.scheduler.slots.keys
 
       # Registers a pattern function: fn(:wob) { |p| p.lpf(sine.range(300, 3000)) }
-      def fn(name, **, &) = Cyclone.register(name, **, &)
+      def fn(name, **, &) = Plink.register(name, **, &)
 
       # Pretty-print the first +cycles+ cycles of a pattern.
       def show(pat, cycles = 1)
-        Cyclone.reify(pat).sort_haps_by_part.first_n_cycles(cycles).each { puts it }
+        Plink.reify(pat).sort_haps_by_part.first_n_cycles(cycles).each { puts it }
         nil
       end
     end

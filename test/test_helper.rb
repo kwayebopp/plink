@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
-require "cyclone"
+require "plink"
 require "minitest/autorun"
 
 module PatternAssertions
-  include Cyclone::DSL
+  include Plink::DSL
 
-  def ts(b, e) = Cyclone::TimeSpan.new(b, e)
-  def hap(whole, part, value) = Cyclone::Hap.new(whole, part, value)
+  def ts(b, e) = Plink::TimeSpan.new(b, e)
+  def hap(whole, part, value) = Plink::Hap.new(whole, part, value)
 
   def norm(haps)
     haps.map { |h| [h.whole&.begin, h.whole&.end, h.part.begin, h.part.end, h.value] }
@@ -17,16 +17,16 @@ module PatternAssertions
 
   # Compares the first cycle of two patterns, ignoring context and order.
   def assert_same_first(expected, actual, msg = nil)
-    assert_equal norm(Cyclone.reify(expected).first_cycle), norm(Cyclone.reify(actual).first_cycle), msg
+    assert_equal norm(Plink.reify(expected).first_cycle), norm(Plink.reify(actual).first_cycle), msg
   end
 
   def assert_same_span(expected, actual, b, e)
-    assert_equal norm(Cyclone.reify(expected).strip_context.query_span(b, e)),
-                 norm(Cyclone.reify(actual).strip_context.query_span(b, e))
+    assert_equal norm(Plink.reify(expected).strip_context.query_span(b, e)),
+                 norm(Plink.reify(actual).strip_context.query_span(b, e))
   end
 
-  def first_values(pat) = Cyclone.reify(pat).sort_haps_by_part.first_cycle_values
-  def show_first(pat) = Cyclone.reify(pat).sort_haps_by_part.show_first_cycle.map { it.delete('"') }
+  def first_values(pat) = Plink.reify(pat).sort_haps_by_part.first_cycle_values
+  def show_first(pat) = Plink.reify(pat).sort_haps_by_part.show_first_cycle.map { it.delete('"') }
 end
 
 class Minitest::Test

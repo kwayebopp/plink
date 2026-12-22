@@ -34,13 +34,13 @@ class ControlsTest < Minitest::Test
 
   def test_note_names
     assert_equal([0, 9, -8, 1, 3], first_values(note("c a5 e4 cs eb")).map { it[:note] })
-    assert_equal 12, Cyclone::Tonal.note_num("c6")
+    assert_equal 12, Plink::Tonal.note_num("c6")
   end
 
   def test_chords_stack
     assert_equal([0, 4, 7, 4, 7, 11], first_values(n("c'maj e'min")).map { it[:n] })
-    assert_equal [4, 7, 12], Cyclone::Tonal.chord("c'maj'i")
-    assert_equal [0, 4, 7, 12, 16], Cyclone::Tonal.chord("c'maj'5")
+    assert_equal [4, 7, 12], Plink::Tonal.chord("c'maj'i")
+    assert_equal [0, 4, 7, 12, 16], Plink::Tonal.chord("c'maj'5")
   end
 
   def test_numbers_transpose_control_maps
@@ -65,7 +65,7 @@ class NamingTest < Minitest::Test
   OBJECT_METHODS = Object.instance_methods + Object.private_instance_methods
 
   def test_no_unexpected_shadowing_of_object_methods
-    names = Cyclone::Controls.all.keys + Cyclone.registry.flat_map { |k, v| [k, *v[:aliases]] }
+    names = Plink::Controls.all.keys + Plink.registry.flat_map { |k, v| [k, *v[:aliases]] }
     assert_equal %i[extend loop].sort, (names & OBJECT_METHODS).sort
   end
 

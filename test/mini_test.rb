@@ -151,7 +151,7 @@ class MiniTest < Minitest::Test
   end
 
   def test_parse_errors_point_at_the_problem
-    err = assert_raises(Cyclone::Mini::ParseError) { mini("bd [sn") }
+    err = assert_raises(Plink::Mini::ParseError) { mini("bd [sn") }
     assert_equal 6, err.offset
     assert_includes err.message, "^"
   end

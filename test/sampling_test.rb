@@ -34,7 +34,7 @@ class SamplingTest < Minitest::Test
 
   def test_superdirt_drops_internal_keys
     hap = s("bev").slice(4, "0").first_cycle.first
-    ev = Cyclone::Scheduler::Event.new(id: :d1, hap:, cycle: 0.0, cps: 0.5, delta: 2.0, time: 0.0)
-    refute_includes Cyclone::SuperDirt.params(ev), "_slices"
+    ev = Plink::Scheduler::Event.new(id: :d1, hap:, cycle: 0.0, cps: 0.5, delta: 2.0, time: 0.0)
+    refute_includes Plink::SuperDirt.params(ev), "_slices"
   end
 end

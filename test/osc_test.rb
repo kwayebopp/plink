@@ -3,7 +3,7 @@
 require "test_helper"
 
 class OSCTest < Minitest::Test
-  OSC = Cyclone::OSC
+  OSC = Plink::OSC
 
   def test_string_padding
     assert_equal "abc\0".b, OSC.string("abc")
@@ -34,7 +34,7 @@ class OSCTest < Minitest::Test
 end
 
 class SchedulerTest < Minitest::Test
-  class FakeClock < Cyclone::Clock
+  class FakeClock < Plink::Clock
     attr_accessor :t
 
     def initialize(cps: 1.0)
@@ -48,7 +48,7 @@ class SchedulerTest < Minitest::Test
   def setup
     @events = []
     @clock = FakeClock.new(cps: 1.0)
-    @sched = Cyclone::Scheduler.new(clock: @clock, lookahead: 0.0, latency: 0.0, outputs: [@events.method(:<<)])
+    @sched = Plink::Scheduler.new(clock: @clock, lookahead: 0.0, latency: 0.0, outputs: [@events.method(:<<)])
   end
 
   def run_for(seconds, step = 0.05)
@@ -106,9 +106,9 @@ class SchedulerTest < Minitest::Test
   end
 
   def test_runtime_error_falls_back_to_last_good_pattern
-    Cyclone.logger = Logger.new(File::NULL)
+    Plink.logger = Logger.new(File::NULL)
     @sched.set(:d1, s("bd"))
-    late_bomb = Cyclone::Pattern.new { |st| st.span.begin >= 1 ? raise("boom") : s("sn").query(st) }
+    late_bomb = Plink::Pattern.new { |st| st.span.begin >= 1 ? raise("boom") : s("sn").query(st) }
     @sched.slots[:d1].pattern = late_bomb
     @sched.tick(0.0)
     run_for(3.0)
@@ -116,9 +116,9 @@ class SchedulerTest < Minitest::Test
   end
 
   def test_superdirt_params
-    ev = Cyclone::Scheduler::Event.new(id: :d1, hap: s("bd:3").first_cycle.first, cycle: 0.0, cps: 0.5,
-                                       delta: 2.0, time: 0.0)
-    params = Cyclone::SuperDirt.params(ev)
+    ev = Plink::Scheduler::Event.new(id: :d1, hap: s("bd:3").first_cycle.first, cycle: 0.0, cps: 0.5,
+                                     delta: 2.0, time: 0.0)
+    params = Plink::SuperDirt.params(ev)
     assert_equal({ "_id_" => "d1", "cps" => 0.5, "cycle" => 0.0, "delta" => 2.0, "s" => "bd", "n" => 3 },
                  params.each_slice(2).to_h)
   end
@@ -127,8 +127,8 @@ class SchedulerTest < Minitest::Test
     server = UDPSocket.new
     server.bind("127.0.0.1", 0)
     port = server.addr[1]
-    sched = Cyclone::Scheduler.new(clock: Cyclone::Clock.new(cps: 1.0), latency: 0.05,
-                                   outputs: [Cyclone::SuperDirt.new(port:)])
+    sched = Plink::Scheduler.new(clock: Plink::Clock.new(cps: 1.0), latency: 0.05,
+                                 outputs: [Plink::SuperDirt.new(port:)])
     sched.set(:d1, s("bd*4"))
     sched.start
     sleep 1.05
@@ -136,7 +136,7 @@ class SchedulerTest < Minitest::Test
     bundles = []
     loop { bundles << server.recvfrom_nonblock(65_536).first }
   rescue IO::WaitReadable
-    decoded = bundles.map { Cyclone::OSC.decode_bundle(it) }
+    decoded = bundles.map { Plink::OSC.decode_bundle(it) }
     assert_includes 4..6, decoded.size
     times = decoded.map(&:first)
     assert_equal times.sort, times

@@ -1,18 +1,18 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
 require "logger"
 
-module Cyclone
+module Plink
   class << self
-    def logger = (@logger ||= Logger.new($stderr, progname: "cyclone", level: Logger::WARN))
+    def logger = (@logger ||= Logger.new($stderr, progname: "plink", level: Logger::WARN))
     attr_writer :logger
 
     def log_error(err, where = nil)
@@ -86,21 +86,21 @@ module Cyclone
   end
 
   class Pattern
-    def stack(*others) = Cyclone.stack(self, *others)
-    def slowcat(*others) = Cyclone.slowcat(self, *others)
-    def fastcat(*others) = Cyclone.fastcat(self, *others)
+    def stack(*others) = Plink.stack(self, *others)
+    def slowcat(*others) = Plink.slowcat(self, *others)
+    def fastcat(*others) = Plink.fastcat(self, *others)
     alias cat slowcat
     alias seq fastcat
     alias sequence fastcat
-    def layer(*funcs) = Cyclone.layer(*funcs, self)
+    def layer(*funcs) = Plink.layer(*funcs, self)
   end
 
   module DSL
-    def stack(*pats) = Cyclone.stack(*pats)
-    def slowcat(*pats) = Cyclone.slowcat(*pats)
-    def fastcat(*pats) = Cyclone.fastcat(*pats)
-    def slowcat_prime(*pats) = Cyclone.slowcat_prime(*pats)
-    def layer(*) = Cyclone.layer(*)
+    def stack(*pats) = Plink.stack(*pats)
+    def slowcat(*pats) = Plink.slowcat(*pats)
+    def fastcat(*pats) = Plink.fastcat(*pats)
+    def slowcat_prime(*pats) = Plink.slowcat_prime(*pats)
+    def layer(*) = Plink.layer(*)
     alias cat slowcat
     alias seq fastcat
     alias sequence fastcat

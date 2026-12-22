@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # Top-level functions (`fast(2, "a b")`, `rev`, `s("bd")` ...). Extend
   # an object with this module to use the DSL without a receiver.
   module DSL; end
@@ -70,9 +70,9 @@ module Cyclone
       DSL.define_method(name) do |*args, &blk|
         args << blk if blk
         if args.size == arity
-          Cyclone.reify(args.pop).public_send(name, *args)
+          Plink.reify(args.pop).public_send(name, *args)
         elsif args.size == nargs
-          ->(pat) { Cyclone.reify(pat).public_send(name, *args) }
+          ->(pat) { Plink.reify(pat).public_send(name, *args) }
         else
           raise ArgumentError, "#{name}: expected #{nargs} or #{arity} arguments, got #{args.size}"
         end
@@ -87,15 +87,15 @@ module Cyclone
     end
 
     def unjoined_function(fn)
-      ->(*args) { fn.call(*args.map { Cyclone.reify_arg(it) }) }
+      ->(*args) { fn.call(*args.map { Plink.reify_arg(it) }) }
     end
 
     def joined_function(fn, arity, join)
       lambda do |*raw_args|
-        pat = Cyclone.reify(raw_args.pop)
+        pat = Plink.reify(raw_args.pop)
         next fn.call(pat) if arity == 1
 
-        args = raw_args.map { Cyclone.reify_arg(it) }
+        args = raw_args.map { Plink.reify_arg(it) }
         if args.all?(&:pure?)
           result = fn.call(*args.map(&:pure_value), pat)
           locs = args.filter_map(&:pure_loc)

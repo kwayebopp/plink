@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # A native clock: maps cycles to monotonic time at a given cps.
   # Anything responding to #now, #cycle_at, #time_at and #cps= can replace it
   # (e.g. an Ableton Link clock).
@@ -71,7 +71,7 @@ module Cyclone
     # Sets the pattern for slot +id+. Returns the pattern. Raises if the
     # pattern fails when queried, so the old one keeps playing.
     def set(id, pattern)
-      pattern = Cyclone.reify(pattern)
+      pattern = Plink.reify(pattern)
       pattern.query_span(0, 1, propagate_exceptions: true) # fail fast, at eval time
       @lock.synchronize do
         slot = (@slots[id] ||= Slot.new)
@@ -96,13 +96,13 @@ module Cyclone
 
       @last_cycle = nil
       @thread = Thread.new do
-        Thread.current.name = "cyclone-scheduler"
+        Thread.current.name = "plink-scheduler"
         loop do
           started = @clock.now
           begin
             tick(started)
           rescue StandardError => e
-            Cyclone.log_error(e, "scheduler")
+            Plink.log_error(e, "scheduler")
           end
           sleep([@interval - (@clock.now - started), 0.001].max)
         end
@@ -152,7 +152,7 @@ module Cyclone
       slot.pattern.query_span(rational(from), rational(to), propagate_exceptions: true)
     rescue StandardError => e
       unless slot.error
-        Cyclone.log_error(e, id)
+        Plink.log_error(e, id)
         slot.error = e
       end
       if slot.pattern.equal?(slot.good)

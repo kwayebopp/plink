@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
@@ -13,7 +13,7 @@ require "tmpdir"
 require "fileutils"
 require "io/wait"
 
-module Cyclone
+module Plink
   # Starts SuperCollider (sclang, which boots scsynth) with SuperDirt, waits
   # until SuperDirt is listening, and stops both again on #stop.
   #
@@ -109,7 +109,7 @@ module Cyclone
       SCD
     end
 
-    def initialize(port: 57_120, sclang: self.class.sclang_path, log: File.join(Dir.tmpdir, "cyclone-superdirt.log"))
+    def initialize(port: 57_120, sclang: self.class.sclang_path, log: File.join(Dir.tmpdir, "plink-superdirt.log"))
       @port = port
       @sclang = sclang
       @log_path = log
@@ -125,7 +125,7 @@ module Cyclone
 
       args = [@sclang, "-D"]
       unless self.class.startup_starts_superdirt?
-        @script = File.join(Dir.tmpdir, "cyclone-superdirt-#{Process.pid}.scd")
+        @script = File.join(Dir.tmpdir, "plink-superdirt-#{Process.pid}.scd")
         File.write(@script, self.class.script(@port))
         args << @script
       end

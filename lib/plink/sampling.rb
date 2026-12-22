@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # Stereo and sample-manipulation functions for control patterns.
 
   # Plays the pattern on the left, and +f+ applied to it on the right.
@@ -17,7 +17,7 @@ module Cyclone
     pan = ->(v, d) { v.merge(pan: (v[:pan] || 0.5) + d) }
     left = pat.fmap { pan.call(it, -by) }
     right = pat.fmap { pan.call(it, by) }
-    Cyclone.stack(left, Cyclone.to_fn(f).call(right))
+    Plink.stack(left, Plink.to_fn(f).call(right))
   end
   register(:jux) { |f, pat| pat._jux_by(1, f) }
 
@@ -32,14 +32,14 @@ module Cyclone
       end
       a.merge(b)
     end
-    pat.squeeze_bind { |o| Cyclone.fastcat(*slices.map { |sl| merge.call(o, sl) }) }
+    pat.squeeze_bind { |o| Plink.fastcat(*slices.map { |sl| merge.call(o, sl) }) }
        .set_steps(pat.steps && (pat.steps * n))
   end
 
   # Interlaces parts of each sample: part 1 of every event, then part 2...
   register(:striate) do |n, pat|
     n = n.to_i
-    pat.set(Cyclone.slowcat(*(0...n).map { |i| { begin: Rational(i, n), end: Rational(i + 1, n) } }))._fast(n)
+    pat.set(Plink.slowcat(*(0...n).map { |i| { begin: Rational(i, n), end: Rational(i + 1, n) } }))._fast(n)
   end
 
   # Chops samples into +n+ parts and plays them by index: s("bev").slice(8, "0 .. 7")
@@ -50,7 +50,7 @@ module Cyclone
           o = { s: o } unless o.is_a?(Hash)
           i = Operators.numeric(i)
           b, e = n.is_a?(Array) ? [n[i], n[i + 1]] : [Rational(i.to_i, n.to_i), Rational(i.to_i + 1, n.to_i)]
-          Cyclone.pure(o.merge(begin: b, end: e, _slices: n))
+          Plink.pure(o.merge(begin: b, end: e, _slices: n))
         end
       end
     end

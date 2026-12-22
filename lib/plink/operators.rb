@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   module Operators
     module_function
 
@@ -35,7 +35,7 @@ module Cyclone
     OPS = {
       set: ->(_a, b) { b },
       keep: ->(a, _b) { a },
-      keepif: ->(a, b) { Cyclone.truthy?(b) ? a : nil },
+      keepif: ->(a, b) { Plink.truthy?(b) ? a : nil },
       add: arith(:+),
       sub: arith(:-),
       mul: arith(:*),
@@ -55,7 +55,7 @@ module Cyclone
       lt: ->(a, b) { a < b }, gt: ->(a, b) { a > b },
       lte: ->(a, b) { a <= b }, gte: ->(a, b) { a >= b },
       eq: ->(a, b) { a == b }, ne: ->(a, b) { a != b },
-      and: ->(a, b) { Cyclone.truthy?(a) ? b : a }, or: ->(a, b) { Cyclone.truthy?(a) ? a : b },
+      and: ->(a, b) { Plink.truthy?(a) ? b : a }, or: ->(a, b) { Plink.truthy?(a) ? a : b },
       func: ->(a, b) { b.call(a) }
     }.freeze
 
@@ -81,11 +81,11 @@ module Cyclone
     end
 
     ALIGNMENTS = {
-      in: ->(pat, other, f) { pat.fmap(&f).app_left(Cyclone.reify(other)) },
-      out: ->(pat, other, f) { pat.fmap(&f).app_right(Cyclone.reify(other)) },
-      mix: ->(pat, other, f) { pat.fmap(&f).app_both(Cyclone.reify(other)) },
+      in: ->(pat, other, f) { pat.fmap(&f).app_left(Plink.reify(other)) },
+      out: ->(pat, other, f) { pat.fmap(&f).app_right(Plink.reify(other)) },
+      mix: ->(pat, other, f) { pat.fmap(&f).app_both(Plink.reify(other)) },
       squeeze: lambda { |pat, other, f|
-        o = Cyclone.reify(other)
+        o = Plink.reify(other)
         pat.fmap do |a|
           o.fmap do |b|
             f.call(a).call(b)
@@ -93,12 +93,12 @@ module Cyclone
         end.squeeze_join
       },
       squeeze_out: lambda { |pat, other, f|
-        Cyclone.reify(other).fmap { |a| pat.fmap { |b| f.call(b).call(a) } }.squeeze_join
+        Plink.reify(other).fmap { |a| pat.fmap { |b| f.call(b).call(a) } }.squeeze_join
       },
-      reset: ->(pat, other, f) { Cyclone.reify(other).fmap { |b| pat.fmap { |a| f.call(a).call(b) } }.reset_join },
-      restart: ->(pat, other, f) { Cyclone.reify(other).fmap { |b| pat.fmap { |a| f.call(a).call(b) } }.restart_join },
+      reset: ->(pat, other, f) { Plink.reify(other).fmap { |b| pat.fmap { |a| f.call(a).call(b) } }.reset_join },
+      restart: ->(pat, other, f) { Plink.reify(other).fmap { |b| pat.fmap { |a| f.call(a).call(b) } }.restart_join },
       poly: lambda { |pat, other, f|
-        o = Cyclone.reify(other)
+        o = Plink.reify(other)
         pat.fmap { |b| o.fmap { |a| f.call(a).call(b) } }.poly_join
       }
     }.freeze
@@ -178,9 +178,9 @@ module Cyclone
     # `a << b`: structure from b, values from a (Tidal's `<|`).
     def <<(other) = keep_out(other)
     # `a | b`: stack.
-    def |(other) = Cyclone.stack(self, other)
+    def |(other) = Plink.stack(self, other)
 
-    def coerce(other) = [Cyclone.reify(other), self]
+    def coerce(other) = [Plink.reify(other), self]
   end
 
   module DSL
@@ -189,8 +189,8 @@ module Cyclone
     (Operators::OPS.keys - %i[and or func]).each do |op|
       define_method(op) do |*args|
         case args.size
-        when 2 then Cyclone.reify(args[1]).public_send(op, args[0])
-        when 1 then ->(pat) { Cyclone.reify(pat).public_send(op, args[0]) }
+        when 2 then Plink.reify(args[1]).public_send(op, args[0])
+        when 1 then ->(pat) { Plink.reify(pat).public_send(op, args[0]) }
         else raise ArgumentError, "#{op}: expected 1 or 2 arguments"
         end
       end
@@ -199,8 +199,8 @@ module Cyclone
     %i[struct mask].each do |name|
       define_method(name) do |*args|
         case args.size
-        when 2 then Cyclone.reify(args[1]).public_send(name, args[0])
-        when 1 then ->(pat) { Cyclone.reify(pat).public_send(name, args[0]) }
+        when 2 then Plink.reify(args[1]).public_send(name, args[0])
+        when 1 then ->(pat) { Plink.reify(pat).public_send(name, args[0]) }
         else raise ArgumentError, "#{name}: expected 1 or 2 arguments"
         end
       end

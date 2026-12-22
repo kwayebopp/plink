@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   class Pattern
     # Sentinel for "this pattern is not a pure value".
     NOT_PURE = Object.new.freeze
@@ -63,7 +63,7 @@ module Cyclone
     def first_cycle_values = first_cycle.map(&:value)
 
     def show_first_cycle
-      first_cycle.map { |h| "#{Cyclone.show_value(h.value)}: #{Time.show(h.whole.begin)} - #{Time.show(h.whole.end)}" }
+      first_cycle.map { |h| "#{Plink.show_value(h.value)}: #{Time.show(h.whole.begin)} - #{Time.show(h.whole.end)}" }
     end
 
     def inspect

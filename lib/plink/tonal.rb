@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # Note names and chords, Tidal-style: "c" is 0, "c5" is 0, "a4" is -3,
   # "cs" / "c#" sharp, "eb" / "ef" flat; chords as "c'maj", "e4'min7".
   module Tonal
@@ -84,8 +84,8 @@ module Cyclone
   # Expands chord names to stacked notes and note names to numbers.
   register(%i[to_notes], patternify: false, preserve_steps: true) do |pat|
     pat.fmap do |v|
-      if (notes = Tonal.chord(v)) then Cyclone.stack(*notes)
-      else Cyclone.pure(Tonal.note_num(v))
+      if (notes = Tonal.chord(v)) then Plink.stack(*notes)
+      else Plink.pure(Tonal.note_num(v))
       end
     end.squeeze_join
   end

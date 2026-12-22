@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   class << self
     # A pattern with no events, taking up +steps+ steps.
     def gap(steps = 1) = Pattern.new(steps) { |_| [] }
@@ -65,18 +65,18 @@ module Cyclone
 
         ->(_) { f }
       when nil then ->(pat) { pat }
-      else ->(pat) { Cyclone.reify(f.call(pat)) }
+      else ->(pat) { Plink.reify(f.call(pat)) }
       end
     end
   end
 
   module DSL
-    def pure(value) = Cyclone.pure(value)
-    def steady(value) = Cyclone.steady(value)
-    def silence = Cyclone.silence
-    def gap(steps = 1) = Cyclone.gap(steps)
-    def nothing = Cyclone.nothing
-    def reify(thing) = Cyclone.reify(thing)
+    def pure(value) = Plink.pure(value)
+    def steady(value) = Plink.steady(value)
+    def silence = Plink.silence
+    def gap(steps = 1) = Plink.gap(steps)
+    def nothing = Plink.nothing
+    def reify(thing) = Plink.reify(thing)
     alias atom pure
   end
 end

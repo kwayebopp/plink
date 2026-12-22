@@ -1,15 +1,15 @@
-# Cyclone
+# Plink
 
 Live-code algorithmic music patterns in Ruby.
 
-Cyclone is a Ruby port of the [TidalCycles](https://codeberg.org/uzu/tidal) pattern language, closely following [Strudel](https://codeberg.org/uzu/strudel), Tidal's JavaScript port. It includes:
+Plink is a Ruby port of the [TidalCycles](https://codeberg.org/uzu/tidal) pattern language, closely following [Strudel](https://codeberg.org/uzu/strudel), Tidal's JavaScript port. It includes:
 
 - the pattern engine
 - mini-notation
 - a native clock
 - OSC output to [SuperDirt](https://github.com/musikinformatik/SuperDirt)
 
-It has no runtime dependencies beyond Ruby itself.
+It has no runtime dependencies beyond Ruby itself. Plink was called Cyclone up to version 0.1.0.
 
 ```ruby
 d1 s "bd*2 [sn cp] <hh*4 hh*8>"
@@ -20,35 +20,35 @@ hush
 
 ## Install
 
-Cyclone needs Ruby 4.0 or later. Build Ruby with YJIT for the fastest scheduling; `exe/cyclone` turns YJIT on at startup. With [asdf](https://asdf-vm.com):
+Plink needs Ruby 4.0 or later. Build Ruby with YJIT for the fastest scheduling; `exe/plink` turns YJIT on at startup. With [asdf](https://asdf-vm.com):
 
 ```bash
 RUBY_CONFIGURE_OPTS="--enable-yjit" asdf install ruby 4.0.10
-git clone https://github.com/kwayebopp/cyclone && cd cyclone
+git clone https://github.com/kwayebopp/plink && cd plink
 bundle install
 ```
 
-You also need [SuperCollider](https://supercollider.github.io) with the SuperDirt quark installed (`Quarks.install("SuperDirt")`). Cyclone starts it for you; see below.
+You also need [SuperCollider](https://supercollider.github.io) with the SuperDirt quark installed (`Quarks.install("SuperDirt")`). Plink starts it for you; see below.
 
 ## Play
 
 ```bash
-exe/cyclone                     # REPL
-exe/cyclone --watch song.rb     # evaluate song.rb on every save; live-code from any editor
-exe/cyclone --cps 0.6 --port 57120 --host 127.0.0.1
-exe/cyclone --latency 0.3       # send events further ahead if SuperCollider prints "late"
-exe/cyclone --no-boot           # don't start SuperCollider; use a SuperDirt you run yourself
+exe/plink                     # REPL
+exe/plink --watch song.rb     # evaluate song.rb on every save; live-code from any editor
+exe/plink --cps 0.6 --port 57120 --host 127.0.0.1
+exe/plink --latency 0.3       # send events further ahead if SuperCollider prints "late"
+exe/plink --no-boot           # don't start SuperCollider; use a SuperDirt you run yourself
 ```
 
-On start, `exe/cyclone` checks for SuperDirt on the port (it sends `/dirt/hello`):
+On start, `exe/plink` checks for SuperDirt on the port (it sends `/dirt/hello`):
 
-- **SuperDirt is running:** Cyclone uses it and leaves it running when you quit.
-- **SuperDirt isn't running:** Cyclone starts `sclang`. It waits until SuperDirt is listening and `scsynth` has loaded every sample (`/sync`). It stops `sclang` and `scsynth` again on exit (`q`, Ctrl-D, or SIGTERM).
+- **SuperDirt is running:** Plink uses it and leaves it running when you quit.
+- **SuperDirt isn't running:** Plink starts `sclang`. It waits until SuperDirt is listening and `scsynth` has loaded every sample (`/sync`). It stops `sclang` and `scsynth` again on exit (`q`, Ctrl-D, or SIGTERM).
   - If your `startup.scd` already starts SuperDirt, it is used as is, so your audio device and sample settings apply.
-  - Otherwise Cyclone starts SuperDirt with default settings.
-- **Something else holds the port** (often a leftover `scsynth`): Cyclone says which process, and starts without sound.
+  - Otherwise Plink starts SuperDirt with default settings.
+- **Something else holds the port** (often a leftover `scsynth`): Plink says which process, and starts without sound.
 
-`sclang` is looked up in `$SCLANG`, then on `PATH`, then in `/Applications/SuperCollider.app`. Its output goes to `$TMPDIR/cyclone-superdirt.log`. SuperCollider is stopped even if Cyclone is killed with `kill -9` or crashes. A small guard script runs `sclang`, and it stops SuperCollider as soon as Cyclone's end of a pipe closes.
+`sclang` is looked up in `$SCLANG`, then on `PATH`, then in `/Applications/SuperCollider.app`. Its output goes to `$TMPDIR/plink-superdirt.log`. SuperCollider is stopped even if Plink is killed with `kill -9` or crashes. A small guard script runs `sclang`, and it stops SuperCollider as soon as Plink's end of a pipe closes.
 
 In the REPL:
 
@@ -65,7 +65,7 @@ In the REPL:
 | `fn(:wob) { \|p\| p.lpf(sine.range(300, 3000).slow(4)) }` | define a new function: `.wob`, `wob` |
 | `q` | quit |
 
-If a pattern has an error, Cyclone prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern starts failing later on, Cyclone falls back to the last good pattern in that slot.
+If a pattern has an error, Plink prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern starts failing later on, Plink falls back to the last good pattern in that slot.
 
 ## Writing patterns
 
@@ -146,13 +146,13 @@ d1 "0 2 4".scale(:minor).n.s("superpiano")
 - **Notes:** `n note scale` (`:minor`, `"e:dorian"`, …), note names (`c a5 eb4 cs`), chords
 - **Controls:** every SuperDirt parameter (`s n speed gain pan room size cutoff hcutoff vowel orbit begin end legato …`), plus Strudel aliases (`lpf hpf lpq bpf sz dt dfb att rel …`). They work as methods (`.room(0.3)`), as top-level functions (`room "0 0.3"`), and as keys (`ctrl(s: "bd", room: 0.3)`).
 
-`Cyclone.registry` lists every registered function with its aliases. Each also has a raw `_name` variant whose arguments are not patterned (for example, `_fast(2)`).
+`Plink.registry` lists every registered function with its aliases. Each also has a raw `_name` variant whose arguments are not patterned (for example, `_fast(2)`).
 
 ### Use as a library
 
 ```ruby
-require "cyclone"
-include Cyclone::DSL
+require "plink"
+include Plink::DSL
 
 pat = s("bd*2 [sn cp]").every(3) { it.rev }
 pat.sort_haps_by_part.first_cycle.each { puts it }
@@ -163,7 +163,7 @@ pat.sort_haps_by_part.first_cycle.each { puts it }
 pat.query_span(0, 4)               # the Haps of cycles 0 to 4
 ```
 
-Patterns are immutable functions of time; querying is pure. `Cyclone::Scheduler` and `Cyclone::SuperDirt` are separate. An output is anything that responds to `#call(event)`, and a clock is anything that responds to `now`/`cycle_at`/`time_at`/`cps=`. You can plug in MIDI or Ableton Link that way.
+Patterns are immutable functions of time; querying is pure. `Plink::Scheduler` and `Plink::SuperDirt` are separate. An output is anything that responds to `#call(event)`, and a clock is anything that responds to `now`/`cycle_at`/`time_at`/`cps=`. You can plug in MIDI or Ableton Link that way.
 
 ## Differences from Tidal and Strudel
 
@@ -183,6 +183,6 @@ Most of the test suite is ported from Strudel's own tests (`packages/pattern`, `
 
 ## Credits and license
 
-Cyclone ports the design and algorithms of **Strudel** (© Strudel contributors, AGPL-3.0-or-later) and **TidalCycles** (© Tidal contributors, GPL-3.0). Many thanks to Alex McLean and everyone in the Tidal and Strudel communities.
+Plink ports the design and algorithms of **Strudel** (© Strudel contributors, AGPL-3.0-or-later) and **TidalCycles** (© Tidal contributors, GPL-3.0). Many thanks to Alex McLean and everyone in the Tidal and Strudel communities.
 
-Cyclone is free software under the **GNU Affero General Public License v3.0 or later**; see [LICENSE](LICENSE).
+Plink is free software under the **GNU Affero General Public License v3.0 or later**; see [LICENSE](LICENSE).

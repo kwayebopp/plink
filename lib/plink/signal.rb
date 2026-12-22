@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # Deterministic random numbers, bit-compatible with Strudel's "legacy" RNG.
   module Rand
     module_function
@@ -133,23 +133,23 @@ module Cyclone
   end
 
   register(%i[degrade_by_with degradeByWith]) do |with_pat, x, pat|
-    pat.fmap { |a| ->(_) { a } }.app_left(Cyclone.reify(with_pat).filter_values { it > x })
+    pat.fmap { |a| ->(_) { a } }.app_left(Plink.reify(with_pat).filter_values { it > x })
   end
-  register(%i[degrade_by degradeBy deg_by], preserve_steps: true) { |x, pat| pat._degrade_by_with(Cyclone.rand, x) }
+  register(%i[degrade_by degradeBy deg_by], preserve_steps: true) { |x, pat| pat._degrade_by_with(Plink.rand, x) }
   register(%i[undegrade_by undegradeBy], preserve_steps: true) do |x, pat|
-    pat._degrade_by_with(Cyclone.rand.fmap { 1 - it }, x)
+    pat._degrade_by_with(Plink.rand.fmap { 1 - it }, x)
   end
   register(%i[degrade deg], preserve_steps: true) { |pat| pat._degrade_by(0.5) }
   register(:undegrade, preserve_steps: true) { |pat| pat._undegrade_by(0.5) }
 
   register(%i[sometimes_by sometimesBy]) do |x, f, pat|
-    f = Cyclone.to_fn(f)
-    Cyclone.stack(pat._degrade_by(x), f.call(pat._undegrade_by(1 - x)))
+    f = Plink.to_fn(f)
+    Plink.stack(pat._degrade_by(x), f.call(pat._undegrade_by(1 - x)))
   end
   register(%i[some_cycles_by someCyclesBy]) do |x, f, pat|
-    f = Cyclone.to_fn(f)
-    Cyclone.stack(pat._degrade_by_with(Cyclone.rand._segment(1), x),
-                  f.call(pat._degrade_by_with(Cyclone.rand.fmap { 1 - it }._segment(1), 1 - x)))
+    f = Plink.to_fn(f)
+    Plink.stack(pat._degrade_by_with(Plink.rand._segment(1), x),
+                f.call(pat._degrade_by_with(Plink.rand.fmap { 1 - it }._segment(1), 1 - x)))
   end
   { sometimes: 0.5, often: 0.75, rarely: 0.25, almost_never: 0.1, almost_always: 0.9 }.each do |name, p|
     camel = name.to_s.gsub(/_(\w)/) { ::Regexp.last_match(1).upcase }.to_sym
@@ -157,28 +157,28 @@ module Cyclone
   end
   register(%i[some_cycles someCycles]) { |f, pat| pat._some_cycles_by(0.5, f) }
   register(:never) { |_f, pat| pat }
-  register(:always) { |f, pat| Cyclone.to_fn(f).call(pat) }
+  register(:always) { |f, pat| Plink.to_fn(f).call(pat) }
 
   rearrange = lambda do |ipat, n, pat|
     pats = (0...n).map { |i| pat._zoom(Rational(i, n), Rational(i + 1, n)) }
     ipat.fmap { |i| pats[i]._repeat_cycles(n)._fast(n) }.inner_join
   end
-  register(:shuffle) { |n, pat| rearrange.call(Cyclone.randrun(n), n.to_i, pat) }
-  register(:scramble) { |n, pat| rearrange.call(Cyclone.irand(n.to_i)._segment(n), n.to_i, pat) }
+  register(:shuffle) { |n, pat| rearrange.call(Plink.randrun(n), n.to_i, pat) }
+  register(:scramble) { |n, pat| rearrange.call(Plink.irand(n.to_i)._segment(n), n.to_i, pat) }
 
   class Pattern
-    def choose(*xs) = Cyclone.choose_with(self, xs)
+    def choose(*xs) = Plink.choose_with(self, xs)
   end
 
   module DSL
     %i[saw saw2 isaw isaw2 sine sine2 cosine cosine2 square square2 isquare isquare2 tri tri2 itri itri2
        time rand rand2 brand perlin].each do |name|
-      define_method(name) { Cyclone.public_send(name) }
+      define_method(name) { Plink.public_send(name) }
     end
     %i[irand run randrun brand_by choose choose_in choose_cycles wchoose wchoose_cycles].each do |name|
-      define_method(name) { |*args| Cyclone.public_send(name, *args) }
+      define_method(name) { |*args| Plink.public_send(name, *args) }
     end
-    def signal(&) = Cyclone.signal(&)
+    def signal(&) = Plink.signal(&)
     alias randcat choose_cycles
     alias wrandcat wchoose_cycles
   end

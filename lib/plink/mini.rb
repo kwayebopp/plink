@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # Mini-notation: Tidal/Strudel's compact string syntax for patterns.
   #
   #   "bd*2 [sn cp]"     sequences and sub-sequences
@@ -276,9 +276,9 @@ module Cyclone
       private
 
       def atom(node)
-        return Cyclone.silence if ["~", "-"].include?(node.source)
+        return Plink.silence if ["~", "-"].include?(node.source)
 
-        Cyclone.pure(Mini.value(node.source)).with_loc(node.start + @offset, node.stop + @offset)
+        Plink.pure(Mini.value(node.source)).with_loc(node.start + @offset, node.stop + @offset)
       end
 
       def apply_ops(child_node, pat)
@@ -298,13 +298,13 @@ module Cyclone
               else pat.euclid_rot(compile(p), compile(s), compile(r))
               end
             when :degrade
-              pat._degrade_by_with(Cyclone.rand._early(RAND_OFFSET * op[2]), op[1] || 0.5)
+              pat._degrade_by_with(Plink.rand._early(RAND_OFFSET * op[2]), op[1] || 0.5)
             when :tail
               friend = compile(op[1])
               pat.fmap { |a| ->(b) { a.is_a?(Array) ? a + [b] : [a, b] } }.app_left(friend)
             when :range
               friend = compile(op[1])
-              pat.squeeze_bind { |a| friend.bind { |b| Cyclone.fastcat(*Mini.range_list(a, b)) } }
+              pat.squeeze_bind { |a| friend.bind { |b| Plink.fastcat(*Mini.range_list(a, b)) } }
             end
         end
         mark(pat, src)
@@ -326,28 +326,28 @@ module Cyclone
         pat =
           case node.alignment
           when :stack
-            Cyclone.stack(*children).tap { it.set_steps(lcm_steps) if lcm_steps }
+            Plink.stack(*children).tap { it.set_steps(lcm_steps) if lcm_steps }
           when :polymeter_slowcat
-            Cyclone.stack(*children.map { it._slow(weight_of(it)) }).tap { it.set_steps(lcm_steps) if lcm_steps }
+            Plink.stack(*children.map { it._slow(weight_of(it)) }).tap { it.set_steps(lcm_steps) if lcm_steps }
           when :polymeter
             spc = if node.steps_per_cycle
                     compile(node.steps_per_cycle).fmap { Time.to_r(it) }
                   else
-                    Cyclone.pure(children.empty? ? Rational(1) : weight_of(children.first))
+                    Plink.pure(children.empty? ? Rational(1) : weight_of(children.first))
                   end
-            Cyclone.stack(*children.map do |c|
+            Plink.stack(*children.map do |c|
               w = weight_of(c)
               c.fast(spc.fmap { it / w })
             end)
           when :rand
-            Cyclone.choose_in_with(Cyclone.rand._early(RAND_OFFSET * node.seed)._segment(1), children)
-                   .tap { it.set_steps(lcm_steps) if lcm_steps }
+            Plink.choose_in_with(Plink.rand._early(RAND_OFFSET * node.seed)._segment(1), children)
+                 .tap { it.set_steps(lcm_steps) if lcm_steps }
           when :feet
-            Cyclone.fastcat(*children)
+            Plink.fastcat(*children)
           else
             weights = node.children.map { |c| Time.to_r(c.is_a?(Element) ? c.weight : 1) }
             total = weights.sum(Rational(0))
-            p = Cyclone.timecat(*weights.zip(children))
+            p = Plink.timecat(*weights.zip(children))
             steps = lcm_steps ? total * lcm_steps : total
             p.set_steps(steps)
             p.instance_variable_set(:@weight, total)
@@ -382,7 +382,7 @@ module Cyclone
   self.string_parser = ->(s) { Mini.mini(s) }
 
   module DSL
-    def mini(*strings) = Cyclone.fastcat(*strings.map { Mini.mini(it) })
+    def mini(*strings) = Plink.fastcat(*strings.map { Mini.mini(it) })
     alias m mini
   end
 end

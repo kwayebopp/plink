@@ -5,8 +5,8 @@ require "test_helper"
 # Largely ported from Strudel's packages/pattern/test/pattern.test.mjs
 class PatternTest < Minitest::Test
   def sq(*xs) = fastcat(*xs)
-  def n_(v) = Cyclone.reify(v).fmap { { n: it } }
-  def st(b, e) = Cyclone::State.new(ts(b, e))
+  def n_(v) = Plink.reify(v).fmap { { n: it } }
+  def st(b, e) = Plink::State.new(ts(b, e))
   def first_value(pat) = pat.first_cycle.first.value
 
   def test_time_span
@@ -212,8 +212,8 @@ class PatternTest < Minitest::Test
     assert_equal 6, sq(1, 2, 3).ply(2).early(8).first_cycle.size
     assert_same_first sq(0, 0.5), sq(0, 0).range(sq(0, 0.5), 1)
     assert_same_first sq(1000, 1025, 1050, 1075), sq(-1, -0.5, 0, 0.5).range2(1000, 1100)
-    assert_same_first sq(0, 1, 2, 3), Cyclone.run(4)
-    assert_same_first sq(0, 1, 2, 3), Cyclone.run(4).late(1)
+    assert_same_first sq(0, 1, 2, 3), Plink.run(4)
+    assert_same_first sq(0, 1, 2, 3), Plink.run(4).late(1)
     assert_same_first sq(2, 1, 3, 0), randrun(4)
     assert_same_first sq(1, 2, 0, 3), randrun(4).late(1)
   end
@@ -289,7 +289,7 @@ class PatternTest < Minitest::Test
 
   def test_errors_in_one_layer_dont_break_the_stack
     bad = pure(1).fmap { raise "boom" }
-    Cyclone.logger = Logger.new(File::NULL)
+    Plink.logger = Logger.new(File::NULL)
     assert_equal [2], stack(bad, pure(2)).first_cycle_values
   end
 end

@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # Controls build patterns of hashes (the parameters sent to SuperDirt):
   #
   #   s("bd*2 sn")              # => {s: "bd"} ...
@@ -66,7 +66,7 @@ module Cyclone
     end
 
     def control(name, value)
-      pat = Cyclone.reify(value)
+      pat = Plink.reify(value)
       pat = pat.to_notes if %i[n note].include?(name)
       pat.fmap { to_value(name, it) }
     end
@@ -105,7 +105,7 @@ module Cyclone
       define_method(meth) { |value| Controls.control(name, value) }
     end
 
-    def ctrl(hash = nil, **) = Cyclone.ctrl(hash, **)
+    def ctrl(hash = nil, **) = Plink.ctrl(hash, **)
     def note_num(x) = Tonal.note_num(x)
     def chord(x) = Tonal.chord(x)
   end

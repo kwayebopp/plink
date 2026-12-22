@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   module Euclid
     module_function
 
@@ -50,13 +50,13 @@ module Cyclone
       pulses = pulses.to_i
       steps = steps.to_i
       rotation = rotation.to_i
-      return Cyclone.silence if steps.zero? || pulses.zero?
+      return Plink.silence if steps.zero? || pulses.zero?
 
       cycles = (pulses.abs.to_f / steps.abs).ceil
       total = cycles * steps
       return legato(pulses, -total, rotation, pat._fast(cycles))._slow(cycles) if total.negative?
 
-      pat._fast(cycles).struct(Cyclone.fastcat(*bjorklund(pulses, total, rotation).map { it == 1 }))._slow(cycles)
+      pat._fast(cycles).struct(Plink.fastcat(*bjorklund(pulses, total, rotation).map { it == 1 }))._slow(cycles)
     end
 
     def legato(pulses, steps, rotation, pat)
@@ -65,7 +65,7 @@ module Cyclone
       bin = bin.rotate(first)
       steps = steps.abs
       gapless = bin.join.split("1", -1).drop(1).map { [it.length + 1, true] }
-      pat.struct(Cyclone.timecat(*gapless)._late(Rational(rotation + first, steps)))
+      pat.struct(Plink.timecat(*gapless)._late(Rational(rotation + first, steps)))
     end
   end
 
@@ -74,22 +74,22 @@ module Cyclone
       ps, st, rot = vals
       Euclid.euclid(ps, negate ? -st.to_i : st, rot, p)
     end
-    args = [pulses, steps, rotation].map { Cyclone.reify(it) }
+    args = [pulses, steps, rotation].map { Plink.reify(it) }
     result =
       if args.all?(&:pure?)
         joined.call(*args.map(&:pure_value), pat)
       else
-        Cyclone.sequence_p(args).fmap { |vals| joined.call(*vals, pat) }.inner_join
+        Plink.sequence_p(args).fmap { |vals| joined.call(*vals, pat) }.inner_join
       end
     steps.pure? ? result.set_steps(steps.pure_value.to_i.abs) : result
   end
 
-  register(:euclid, patternify: false) { |p, s, pat| euclid_steps.call(p, s, Cyclone.pure(0), pat, false) }
+  register(:euclid, patternify: false) { |p, s, pat| euclid_steps.call(p, s, Plink.pure(0), pat, false) }
   register(%i[euclid_rot euclidRot euclidrot], patternify: false) do |p, s, r, pat|
     euclid_steps.call(p, s, r, pat, false)
   end
   register(%i[euclid_legato euclidLegato], patternify: false) do |p, s, pat|
-    euclid_steps.call(p, s, Cyclone.pure(0), pat, true)
+    euclid_steps.call(p, s, Plink.pure(0), pat, true)
   end
   register(%i[euclid_legato_rot euclidLegatoRot], patternify: false) do |p, s, r, pat|
     euclid_steps.call(p, s, r, pat, true)

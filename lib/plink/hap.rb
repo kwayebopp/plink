@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
-# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# This file is part of Plink, a Ruby port of the Strudel / TidalCycles pattern language.
 # Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
 # and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
 #
-# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# Plink is free software: you can redistribute it and/or modify it under the terms of the
 # GNU Affero General Public License as published by the Free Software Foundation, either
 # version 3 of the License, or (at your option) any later version. See LICENSE.
 
-module Cyclone
+module Plink
   # An event ("happening"). +part+ is the fragment being returned by a query,
   # +whole+ is the full timespan of the event (nil for continuous/analog haps).
   class Hap
@@ -76,7 +76,7 @@ module Cyclone
           s << " ⇝ #{Time.show(@whole.end)}" unless @whole.end == @part.end
           s
         end
-      "[ #{spans} | #{Cyclone.show_value(@value)} ]"
+      "[ #{spans} | #{Plink.show_value(@value)} ]"
     end
     alias inspect to_s
   end
