@@ -9,10 +9,13 @@ gem "rake", "~> 13.0"
 
 gem "minitest", "~> 5.0"
 
-gem "sorbet", group: :development
 gem "sorbet-runtime"
 
-gem "pry", group: :development
-
-
 gem "pycall"
+
+group :development do
+  gem "sorbet"
+  gem "pry"
+  gem "rubocop"
+end
+

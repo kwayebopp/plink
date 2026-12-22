@@ -6,7 +6,7 @@ Gem::Specification.new do |spec|
   spec.name = "cyclone"
   spec.version = Cyclone::VERSION
   spec.authors = ["kwayebopp"]
-  spec.email = ["kyo@princeton.edu"]
+  spec.email = ["k.oppongbadu@gmail.com"]
 
   spec.summary = "A Ruby port of TidalCycles"
   # spec.description   = "TODO: Write a longer description or delete this line."

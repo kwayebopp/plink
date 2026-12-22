@@ -1,10 +1,10 @@
 # typed: ignore
 # frozen_string_literal: true
 
-require "pycall"
-require "sorbet-runtime"
-require_relative "super_dirt_stream"
-require_relative "../logging"
+require 'pycall'
+require 'sorbet-runtime'
+require_relative 'super_dirt_stream'
+require_relative '../logging'
 
 #  This class handles synchronization between different devices using the Link
 #  protocol.
@@ -16,18 +16,17 @@ class LinkClock
   include Logging
 
   sig { returns(T.any(Float, Integer)) }
-  attr_reader :bpm
-  
-  attr_reader :link
+  attr_reader :bpm, :link
 
   sig { params(bpm: T.any(Float, Integer)).void }
   def initialize(bpm = 135)
     @bpm = T.let(bpm, T.any(Float, Integer))
 
-    @link = T.let(
-      PyCall.import_module("link").Link.new(@bpm),
-      T.untyped
-    )
+    @link =
+      T.let(
+        PyCall.import_module('link').Link.new(@bpm),
+        T.untyped
+      )
 
     @subscribers = T.let([], T::Array[SuperDirtStream])
 
@@ -42,19 +41,19 @@ class LinkClock
   sig { params(subscriber: SuperDirtStream).void }
   def subscribe(subscriber)
     if subscriber.respond_to?(:notify_tick)
-      return Thread.new {
+      return Thread.new do
         @mutex.synchronize { @subscribers << subscriber }
-      }.join
+      end.join
     end
-    raise ArgumentError, "Subscriber does not respond to `notify_tick`" 
+    raise ArgumentError, 'Subscriber does not respond to `notify_tick`'
   end
 
   # Unsubscribe an object from receiving tick notifications.
   sig { params(subscriber: T.nilable(SuperDirtStream)).void }
   def unsubscribe(subscriber)
-    Thread.new {
+    Thread.new do
       @mutex.synchronize { @subscribers.delete(subscriber) }
-    }.join
+    end.join
   end
 
   # Returns whether the clock is running right now.
@@ -68,11 +67,11 @@ class LinkClock
   def start
     return if running?
 
-    Thread.new {
-      @mutex.synchronize {
+    Thread.new do
+      @mutex.synchronize do
         @is_running = true
-      }
-    }.join
+      end
+    end.join
 
     create_notify_thread
   end
@@ -80,25 +79,25 @@ class LinkClock
   # Stop the clock.
   sig { void }
   def stop
-    Thread.new {
+    Thread.new do
       @mutex.synchronize { @is_running = false }
-    }.join
+    end.join
 
     # block until the start of the next frame
     @notify_thread.join
   end
 
-  sig {params(bpm:  T.any(Float, Integer)).void}
+  sig { params(bpm: T.any(Float, Integer)).void }
   def bpm=(bpm)
-    Thread.new {
-      @mutex.synchronize { 
-        @bpm = T.let(bpm, T.any(Float, Integer));
+    Thread.new do
+      @mutex.synchronize do
+        @bpm = T.let(bpm, T.any(Float, Integer))
         @link = T.let(
-          PyCall.import_module("link").Link.new(bpm),
+          PyCall.import_module('link').Link.new(bpm),
           T.untyped
-        );
-      }
-    }.join
+        )
+      end
+    end.join
   end
 
   def cps
@@ -109,16 +108,16 @@ class LinkClock
 
   sig { void }
   def create_notify_thread
-    @notify_thread = Thread.new {
+    @notify_thread = Thread.new do
       notify_thread_target
-    }
+    end
     @notify_thread.run
   end
 
   sig { void }
   def notify_thread_target
     @link.enabled = true
-    logger.info("Link enabled")
+    logger.info('Link enabled')
     @link.startStopSyncEnabled = true
 
     start = @link.clock.micros
@@ -148,7 +147,7 @@ class LinkClock
       break unless running?
 
       session_state = @link.captureSessionState
-      cps = (session_state.tempo.fdiv(bpc)).fdiv(60)
+      cps = session_state.tempo.fdiv(bpc).fdiv(60)
       cycle_from = session_state.beatAtTime(logical_now, 0).fdiv(bpc)
       cycle_to = session_state.beatAtTime(logical_next, 0).fdiv(bpc)
 
@@ -158,6 +157,6 @@ class LinkClock
     end
 
     @link.enabled = false
-    logger.info("Link disabled")
+    logger.info('Link disabled')
   end
 end
