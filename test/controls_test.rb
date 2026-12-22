@@ -43,6 +43,12 @@ class ControlsTest < Minitest::Test
     assert_equal [0, 4, 7, 12, 16], Cyclone::Tonal.chord("c'maj'5")
   end
 
+  def test_numbers_transpose_control_maps
+    assert_equal [{ n: 12 }, { n: 16 }], first_values(n("0 4") + 12)
+    assert_equal [{ s: "x", note: 7 }], first_values(note(0).s("x") + 7)
+    assert_equal [{ n: 1, speed: 4 }], first_values(n(1) + ctrl(speed: 4))
+  end
+
   def test_scale
     assert_equal([0, 3, 7, 12], first_values(n("0 2 4 7").scale(:minor)).map { it[:n] })
     assert_equal([4, 7, 11, 16], first_values(n("0 2 4 7").scale("e:dorian")).map { it[:n] })

@@ -1,5 +1,37 @@
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
+A full rewrite.
+
+### Added
+
+- Pattern engine ported from Strudel's `packages/pattern`:
+  - state-based queries
+  - step counts (`pace`, `take`, `drop`, `expand`, `polymeter`, `stepcat` …)
+  - `register` for patterned, curried functions
+  - hap context with source locations
+  - operator alignments (`.add.out`, `.squeeze`, `.reset` …)
+- Mini-notation parser: the full Strudel/krill syntax, plus chords like `c'maj`.
+- Signals and randomness, bit-compatible with Strudel's default RNG.
+- Euclidean rhythms, sample functions (`jux`, `chop`, `striate`, `slice`, `splice`, `loop_at`), note names, chords and scales.
+- A control for every SuperDirt parameter, plus Strudel aliases and a keyword form: `ctrl(s: "bd", room: 0.3)`.
+- Native monotonic clock, lookahead scheduler, pure-Ruby OSC encoder, SuperDirt output.
+- `exe/cyclone` REPL:
+  - `d1` … `d16`, `hush`, `mute`, `solo`, `cps`, `bpm`, `once`, `fn`
+  - String pattern methods (`"bd sn".fast(2).s`)
+  - `--watch` mode, for live coding from any editor
+- Test suite, largely ported from Strudel's.
+
+### Changed
+
+- Requires Ruby 4.0 or later; YJIT is enabled at startup.
+- Licensed AGPL-3.0-or-later, following Strudel (AGPL-3.0) and Tidal (GPL-3.0).
+
+### Removed
+
+- Sorbet and the PyCall/Python dependency (Ableton Link and liblo).
+
 ## [0.1.0] - 2022-01-15
 
 - Initial release

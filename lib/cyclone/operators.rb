@@ -59,9 +59,19 @@ module Cyclone
       func: ->(a, b) { b.call(a) }
     }.freeze
 
+    NOTE_KEYS = %i[note n].freeze
+
     # Applies +op+ to two values; hashes are combined key-wise (union, with
-    # +op+ applied to keys found on both sides).
+    # +op+ applied to keys found on both sides). A plain number meeting a
+    # control map applies to its note (or n): `n("0 2") + 12` transposes.
     def compose(a, b, op)
+      if a.is_a?(Hash) && b.is_a?(Numeric) && (key = NOTE_KEYS.find { a.key?(it) })
+        return a.merge(key => op.call(a[key], b))
+      end
+      if b.is_a?(Hash) && a.is_a?(Numeric) && (key = NOTE_KEYS.find { b.key?(it) })
+        return b.merge(key => op.call(a, b[key]))
+      end
+
       if a.is_a?(Hash) || b.is_a?(Hash)
         a = { value: a } unless a.is_a?(Hash)
         b = { value: b } unless b.is_a?(Hash)

@@ -10,9 +10,8 @@ class SamplingTest < Minitest::Test
   end
 
   def test_chop_and_striate
-    assert_equal([[0, Rational(1, 2)], [Rational(1, 2), 1]], first_values(s("bev").chop(2)).map do
-      it.values_at(:begin, :end)
-    end)
+    chopped = first_values(s("bev").chop(2)).map { it.values_at(:begin, :end) }
+    assert_equal [[0, Rational(1, 2)], [Rational(1, 2), 1]], chopped
     assert_equal([0, 0, Rational(1, 2), Rational(1, 2)], first_values(s("bev*2").striate(2)).map { it[:begin] })
   end
 

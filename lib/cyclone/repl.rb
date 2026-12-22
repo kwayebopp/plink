@@ -130,6 +130,7 @@ module Cyclone
     # Return value of d1 etc.: shows the pattern compactly in IRB.
     Played = Struct.new(:id, :pattern) do
       def inspect = "#{id} ▶ #{pattern.inspect}"
+      alias_method :to_s, :inspect
     end
 
     def self.report(err, id = nil)
