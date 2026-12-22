@@ -137,6 +137,50 @@ class SchedulerTest < Minitest::Test
     assert_equal ["d1 failed: RuntimeError: boom; back to its previous pattern"], log
   end
 
+  # Non-StandardErrors: none may kill the scheduler thread or quit Ruby.
+  FATAL = {
+    "SystemStackError" => -> { (deep = ->(n) { deep.call(n + 1) }).call(0) },
+    "NotImplementedError" => -> { raise NotImplementedError, "nope" },
+    "SystemExit" => -> { exit }
+  }.freeze
+
+  def test_non_standard_errors_while_playing_fall_back
+    FATAL.each do |name, raiser|
+      setup
+      log = capture_log do
+        @sched.set(:d1, s("bd"))
+        @sched.set(:d1, Plink::Pattern.new { |st| st.span.begin >= 1 ? raiser.call : s("sn").query(st) })
+        @sched.tick(0.0)
+        run_for(3.0)
+      end
+      assert_equal [[0.0, "sn"], [1.0, "bd"], [2.0, "bd"]], sounds_by_cycle, name
+      assert_match(/\Ad1 failed: #{name}/, log.first, name)
+    end
+  end
+
+  def test_non_standard_errors_at_set_time_are_rejected
+    @sched.set(:d1, s("bd"))
+    FATAL.each do |name, raiser|
+      err = assert_raises(Plink::Scheduler::PatternError, name) { @sched.set(:d1, Plink::Pattern.new { raiser.call }) }
+      assert_match(/\A#{name}/, err.message)
+    end
+    assert_equal [{ s: "bd" }], first_values(@sched.slots[:d1].pattern)
+  end
+
+  def test_scheduler_thread_survives_a_fatal_pattern
+    capture_log do
+      @sched.set(:d1, Plink::Pattern.new { |st| st.span.begin >= 1 ? exit : s("sn").query(st) })
+      @sched.interval = 0.01
+      @sched.clock.cps = 50.0
+      @sched.start
+      sleep 0.3
+      assert @sched.playing?
+      assert @sched.instance_variable_get(:@thread).alive?
+    end
+  ensure
+    @sched.stop
+  end
+
   def test_falls_back_through_several_failing_patterns
     capture_log do
       @sched.set(:d1, s("bd"))

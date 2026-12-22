@@ -49,6 +49,17 @@ module Plink
     Slot = Struct.new(:pattern, :history, :muted)
     HISTORY = 8
 
+    # What a pattern can raise while being queried. Beyond StandardError:
+    # deep recursion (SystemStackError), NotImplementedError and other
+    # ScriptErrors, and exit (SystemExit, which would otherwise quit the
+    # whole session). These must never kill the scheduler thread.
+    QUERY_ERRORS = [StandardError, ScriptError, SystemStackError, SystemExit].freeze
+
+    # A pattern failed its check in #set. A StandardError whatever the
+    # pattern raised, so callers can rescue it normally; #cause holds the
+    # original.
+    class PatternError < StandardError; end
+
     attr_reader :clock, :slots, :outputs
     attr_accessor :interval, :lookahead, :latency
 
@@ -77,7 +88,7 @@ module Plink
     # fails later while playing.
     def set(id, pattern)
       pattern = Plink.reify(pattern)
-      pattern.query_span(0, 1, propagate_exceptions: true) # fail fast, at eval time
+      check(pattern)
       @lock.synchronize do
         slot = (@slots[id] ||= Slot.new(nil, []))
         if slot.pattern
@@ -108,7 +119,7 @@ module Plink
           started = @clock.now
           begin
             tick(started)
-          rescue StandardError => e
+          rescue *QUERY_ERRORS => e
             Plink.log_error(e, "scheduler")
           end
           sleep([@interval - (@clock.now - started), 0.001].max)
@@ -162,7 +173,7 @@ module Plink
     def query_slot(id, slot, from, to)
       pattern = slot.pattern
       pattern.query_span(rational(from), rational(to), propagate_exceptions: true)
-    rescue StandardError => e
+    rescue *QUERY_ERRORS => e
       fell_back = @lock.synchronize do
         # If the slot got a new pattern meanwhile, play that one instead.
         next :replaced unless slot.pattern.equal?(pattern)
@@ -176,6 +187,15 @@ module Plink
       return [].tap { Plink.logger.error("#{id} stopped: #{what}") } unless fell_back
 
       retry
+    end
+
+    # Fails fast, at eval time, so the slot's old pattern keeps playing.
+    def check(pattern)
+      pattern.query_span(0, 1, propagate_exceptions: true)
+    rescue StandardError
+      raise
+    rescue *QUERY_ERRORS => e
+      raise PatternError, "#{e.class}: #{e.message}"
     end
 
     # Floats to exact rationals, snapped to a fine grid so spans join exactly.
