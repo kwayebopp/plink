@@ -74,4 +74,14 @@ class NamingTest < Minitest::Test
     assert_equal :hi, pure(1).extend(mod).hi
     assert_same_first fastcat(1, 2).fast(2), fastcat(1, 2).extend(2)
   end
+
+  # keepif (struct, mask, euclid) filters control patterns without merging
+  # the boolean into them.
+  def test_struct_mask_euclid_on_control_patterns
+    assert_equal [{ s: "bd" }] * 3, first_values(s("bd").euclid(3, 8))
+    assert_equal([0, 3 / 8r, 3 / 4r], s("bd").euclid(3, 8).first_cycle.map { it.whole.begin })
+    assert_equal [{ s: "bd" }] * 2, first_values(s("bd").mask("1 0 1"))
+    assert_equal [{ s: "bd" }] * 2, first_values(s("bd").struct("x ~ x"))
+    assert_equal [{ s: "bd" }] * 2, first_values(s("bd").struct(sequence(true, false, true)))
+  end
 end
