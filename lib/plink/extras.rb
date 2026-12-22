@@ -177,6 +177,40 @@ module Plink
     end
   end
 
+  # -- mirror ----------------------------------------------------------------
+
+  # Melodic inversion: every note is reflected around +axis+ (a number or a
+  # note name, 0 = C by default), so intervals keep their size and change
+  # direction. C E G mirrored around C is C Ab F; around G it is D Bb G.
+  # Applied before scale, it inverts scale degrees instead (diatonic
+  # inversion): n("0 2 4").mirror.scale(:major) is C A F. Plain numbers are
+  # reflected too; -pat is mirror(0).
+  register(%i[mirror flip]) do |axis, pat|
+    axis = Tonal.note_num(axis.to_s) unless axis.is_a?(Numeric)
+    pat.fmap { Plink.mirror_value(it, axis) }
+  end
+
+  class Pattern
+    %i[mirror flip].each do |name|
+      patterned = instance_method(name)
+      define_method(name) { |axis = 0| patterned.bind_call(self, axis) }
+    end
+  end
+
+  class << self
+    # Reflects a note number (or a control map's note / n) around +axis+.
+    # Other values pass through.
+    def mirror_value(v, axis)
+      case v
+      when Numeric then (2 * axis) - v
+      when Hash
+        key = Operators::NOTE_KEYS.find { v.key?(it) }
+        key ? v.merge(key => (2 * axis) - Operators.numeric(v[key])) : v
+      else v
+      end
+    end
+  end
+
   # -- euclid_off, euclid_full (Tidal) ----------------------------------------
 
   # Tidal's euclidOff: the rhythm starts +rot+ steps in, i.e. shifted left.

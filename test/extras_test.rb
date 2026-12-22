@@ -71,6 +71,22 @@ class ExtrasTest < Minitest::Test
     assert_equal [1, 1, 2], first_values(sequence(0.12, 0.37, 1.9).qceil(1))
   end
 
+  def test_mirror_is_melodic_inversion
+    notes = ->(pat) { first_values(pat).map { it[:n] || it[:note] } }
+    assert_equal [0, -4, -7], notes.call(n("0 4 7").mirror), "C E G around C: C Ab F"
+    assert_equal [14, 10, 7], notes.call(n("0 4 7").mirror(7)), "around G: D Bb G"
+    assert_equal [14, 10, 7], notes.call(n("0 4 7").flip("g")), "flip is an alias; axis can be a note name"
+    assert_equal [0, -4, -7, 14, 10, 7], notes.call(note("c e g").mirror("<c g>").fast(2)), "patterned axis"
+    assert_equal [0, -3, -7], notes.call(n("0 2 4").mirror.scale(:major)), "before scale: diatonic inversion, C A F"
+    assert_equal [-7, -4, 0], notes.call(n("0 4 7").mirror.rev), "retrograde inversion"
+    assert_equal [{ s: "bd" }], first_values(s("bd").mirror), "no note: unchanged"
+  end
+
+  def test_negation_inverts_notes
+    assert_equal [{ n: 0 }, { n: -4 }, { n: -7 }], first_values(-n("0 4 7"))
+    assert_equal [-1, -2.5], first_values(-sequence(1, 2.5))
+  end
+
   def test_euclid_off_rotates_left_like_tidal
     assert_equal [1 / 8r, 1 / 2r, 3 / 4r], onsets(s("x").euclid_off(3, 8, 2)).map(&:first)
     assert_equal onsets(s("x").euclid_off(3, 8, 2)), onsets(s("x").eoff(3, 8, 2))
