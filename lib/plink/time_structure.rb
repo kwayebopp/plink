@@ -220,11 +220,41 @@ module Plink
 
   register(:filter_when) { |test, pat| pat.filter_haps { |h| test.call(h.whole.begin) } }
 
+  # within(a, b, f): f applied to the part of each cycle from a up to (not
+  # including) b. As in Tidal, f gets the whole pattern and its result is
+  # cut to the window, so within(0, 0.5, fast(2)) plays double time in
+  # the first half only.
   register(:within) do |a, b, f, pat|
+    inside = Plink.within_test(a, b)
+    Plink.stack(Plink.to_fn(f).call(pat)._filter_when(inside), pat._filter_when(->(t) { !inside.call(t) }))
+  end
+
+  # Tidal's within': f sees the window zoomed out to a whole cycle, and
+  # its result is squeezed back in, so within_(0, 0.5, fast(2)) plays the
+  # first half twice over in that half.
+  register(:within_) do |a, b, f, pat|
+    inside = Plink.within_test(a, b)
+    zoomed = Plink.reify(Plink.to_fn(f).call(pat._zoom(a, b)))._compress(a, b)
+    Plink.stack(zoomed._filter_when(inside), pat._filter_when(->(t) { !inside.call(t) }))
+  end
+
+  # Strudel's within: the events starting from a up to and including b
+  # are picked out and given to f, and f's result isn't cut back, so
+  # within_split(0, 0.5, fast(2)) spreads the sped-up events over the cycle.
+  register(:within_split) do |a, b, f, pat|
     a = R.to_r(a)
     b = R.to_r(b)
     inside = ->(t) { (p = R.cycle_pos(t)) >= a && p <= b }
     Plink.stack(Plink.to_fn(f).call(pat._filter_when(inside)), pat._filter_when(->(t) { !inside.call(t) }))
+  end
+
+  class << self
+    # Whether time t falls in [a, b) of its cycle.
+    def within_test(a, b)
+      a = R.to_r(a)
+      b = R.to_r(b)
+      ->(t) { (p = R.cycle_pos(t)) >= a && p < b }
+    end
   end
 
   register(:beat) do |t, div, pat|

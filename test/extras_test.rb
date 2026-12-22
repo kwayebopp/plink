@@ -117,4 +117,24 @@ class ExtrasTest < Minitest::Test
     assert_equal [[0, 0], [1 / 2r, 7]], notes(n("c'maj").arp("0 2"))
     assert_equal [[0, 0], [1 / 4r, 4], [1 / 2r, 0], [3 / 4r, 4]], notes(n("c'maj").arp("[0 1]*2"))
   end
+
+  def values(pat) = onsets(pat).map { [it[0], it[1].is_a?(Hash) ? it[1].values.first : it[1]] }
+
+  def test_within_follows_tidal
+    assert_equal [[0, "a"], [1 / 8r, "b"], [1 / 4r, "c"], [3 / 8r, "d"], [1 / 2r, "c"], [3 / 4r, "d"]],
+                 values(s("a b c d").within(0, 0.5, fast(2)))
+    assert_equal [[0, 0], [1 / 4r, 11], [1 / 2r, 12], [3 / 4r, 3]], values(n("0 1 2 3").within(0.25, 0.75, add(10)))
+  end
+
+  def test_within_zooms_like_tidals_within_prime
+    assert_equal [[0, "a"], [1 / 8r, "b"], [1 / 4r, "a"], [3 / 8r, "b"], [1 / 2r, "c"], [3 / 4r, "d"]],
+                 values(s("a b c d").within_(0, 0.5, fast(2)))
+  end
+
+  def test_within_split_follows_strudel
+    assert_equal [[0, "a"], [1 / 8r, "b"], [1 / 4r, "c"], [1 / 2r, "a"], [5 / 8r, "b"], [3 / 4r, "c"], [3 / 4r, "d"]],
+                 values(s("a b c d").within_split(0, 0.5, fast(2)))
+    assert_equal [[0, 0], [1 / 4r, 11], [1 / 2r, 12], [3 / 4r, 13]],
+                 values(n("0 1 2 3").within_split(0.25, 0.75, add(10)))
+  end
 end
