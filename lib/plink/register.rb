@@ -42,14 +42,15 @@ module Plink
         raw &&= preserving_steps(raw)
       end
 
-      names.each { |name| define(name, pfunc, raw, arity) }
+      names.each { |name| define(name, pfunc, raw, arity, names.first) }
       registry[names.first] = { aliases: names.drop(1), arity: }
       names.first
     end
 
     private
 
-    def define(name, pfunc, raw, arity)
+    # +canon+ is the name recorded for Pattern#to_tree (see tree.rb).
+    def define(name, pfunc, raw, arity, canon)
       nargs = arity - 1
       Pattern.define_method(name) do |*args, &blk|
         args << blk if blk
@@ -57,7 +58,7 @@ module Plink
           raise ArgumentError, "#{name}: expected #{nargs} argument#{'s' unless nargs == 1}, got #{args.size}"
         end
 
-        pfunc.call(*args, self)
+        Tree.mark(pfunc.call(*args, self), [:call, canon, args, self])
       end
 
       if raw
@@ -72,7 +73,7 @@ module Plink
         if args.size == arity
           Plink.reify(args.pop).public_send(name, *args)
         elsif args.size == nargs
-          ->(pat) { Plink.reify(pat).public_send(name, *args) }
+          Tree.mark(->(pat) { Plink.reify(pat).public_send(name, *args) }, [:partial, canon, args])
         else
           raise ArgumentError, "#{name}: expected #{nargs} or #{arity} arguments, got #{args.size}"
         end

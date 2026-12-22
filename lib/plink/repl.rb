@@ -96,7 +96,8 @@ module Plink
       end
 
       def bpm(value = nil, beats: 4)
-        cps(value && (value / 60.0 / beats)) * 60 * beats
+        c = cps(value && (value / 60.0 / beats))
+        c && (c * 60 * beats) # nil when Ebb hasn't been told a tempo yet
       end
       alias setcps cps
       alias setbpm bpm
@@ -106,6 +107,8 @@ module Plink
         pat = Plink.ctrl(kw) if pat.nil?
         pat = Plink.reify(pat)
         sched = REPL.scheduler
+        return sched.once(pat) && :once if sched.respond_to?(:once)
+
         now = sched.clock.cycle.ceil
         id = :"once_#{now}"
         sched.set(id, pat._late(now).filter_haps { it.whole.begin >= now && it.whole.begin < now + 1 })
@@ -115,6 +118,13 @@ module Plink
           sched.remove(id)
         end
         :once
+      end
+
+      # Plays patterns on an Ebb server from now on: connect "127.0.0.1:6013"
+      def connect(address = "127.0.0.1:6013", **)
+        Plink.connect(address, **).to_s
+      rescue Ebb::Error => e
+        REPL.report(e)
       end
 
       def start = REPL.scheduler.start && :started
@@ -141,7 +151,8 @@ module Plink
 
     def self.report(err, id = nil)
       where = id ? "#{id}: " : ""
-      msg = err.is_a?(Mini::ParseError) ? err.message : "#{err.class}: #{err.message}"
+      plain = [Mini::ParseError, Ebb::Error, Tree::Unsendable].any? { err.is_a?(it) }
+      msg = plain ? err.message : "#{err.class}: #{err.message}"
       warn "\e[31m#{where}#{msg}\e[0m#{"\n(previous pattern kept playing)" if id && scheduler.slots[id]}"
       nil
     end

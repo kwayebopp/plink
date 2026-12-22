@@ -5,6 +5,7 @@
 - Functions from Tidal and Strudel that were missing: `echo`, `stut`, `ghost`, `ghost_by`, `ghost_with`, `chew`, `fix`, `unfix`, `contrast`, `sew`, `stitch`, `rot`, `rolled`, `rolled_by`, `quantise`, `qfloor`, `qceil`, `euclid_off`/`eoff`, `euclid_full`, plus the aliases `somecycles` and `cycle_choose`.
 - `unhush` brings back the slots, their history and solo that `hush` stopped. A slot played since keeps its new pattern.
 - `d1` and `once` refuse a pattern whose first cycle takes longer than a second to compute, so a pattern that hangs can't freeze the REPL.
+- Playing on an Ebb pattern server: `plink --ebb [host:port]`, or `connect` in the REPL. Patterns go over as call trees (`Pattern#to_tree`), and REPL commands are sent to Ebb.
 - `mirror` (alias `flip`): melodic inversion. Each note is reflected around an axis note, C by default, so intervals change direction but keep their size. Used before `scale`, it inverts scale degrees instead. `-pat` now inverts notes around C rather than failing on control patterns.
 
 ### Fixed

@@ -189,6 +189,18 @@ pat.query_span(0, 4)               # the Haps of cycles 0 to 4
 
 Patterns are immutable functions of time; querying is pure. `Plink::Scheduler` and `Plink::SuperDirt` are separate. An output is anything that responds to `#call(event)`, and a clock is anything that responds to `now`/`cycle_at`/`time_at`/`cps=`. You can plug in MIDI or Ableton Link that way.
 
+### Playing on Ebb
+
+[Ebb](https://github.com/kwayebopp/ebb), the Elixir port, runs a pattern server. Plink can send its patterns there and let Ebb's clock play them:
+
+```sh
+plink --ebb                 # 127.0.0.1:6013; or --ebb host:port --ebb-token T
+```
+
+Or, from a running REPL, `connect "127.0.0.1:6013"`. `d1`, `once`, `hush`, `unhush`, `mute`, `solo` and `cps` then go to Ebb. Errors come back in one line, and the slot keeps its old pattern, as it does locally.
+
+A pattern goes over as a tree of calls (`pat.to_tree`), so it can only use functions Ebb has, and a block passed to a function must make one call on its pattern (`every(3) { it.rev }`, not `{ it.rev.fast(2) }`). `fmap` and plain Ruby blocks can't be sent.
+
 ## Differences from Tidal and Strudel
 
 - Names are snake_case (`degrade_by`, `jux_by`), with camelCase aliases where Strudel spells them that way.
