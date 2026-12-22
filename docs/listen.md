@@ -10,7 +10,7 @@ Plink makes a new token each time it starts and writes it to `~/.local/state/pli
 
 ## Messages
 
-[Ebb](https://github.com/kwayebopp/ebb) uses the same evaluation replies, highlights and problem messages, so one editor client works with both. This page is the shared description, so change both projects together. How they connect differs: Ebb never runs code sent to its port, and its docs describe how to evaluate there.
+[Ebb](https://github.com/kwayebopp/ebb) uses the same evaluation replies, highlights, notes and problem messages, so one editor client works with both. This page is the shared description, so change both projects together. How they connect differs: Ebb never runs code sent to its port, and its docs describe how to evaluate there.
 
 One JSON object per line, in both directions. A request may carry an `id`, which its reply repeats.
 
@@ -86,7 +86,27 @@ An editor can ask to be told which words of mini-notation are sounding:
 
 Words in `"..."`, `'...'` and `%(...)` count, over several lines too. Strings with escapes or interpolation, heredocs, and strings changed by code don't, and an event with no such words sends nothing.
 
-After `hush` or a new pattern, the highlights already sent for the next moment still stand, as do their sounds. A client that reads too slowly loses highlights first; replies and problems have more room in the queue. Plink playing on Ebb sends no highlights yet.
+After `hush` or a new pattern, the highlights already sent for the next moment still stand, as do their sounds. A client that reads too slowly loses highlights first; replies and problems have more room in the queue. Plink playing on Ebb sends no highlights or notes yet.
+
+### Notes
+
+A piano roll or a similar display can ask for every event sent to SuperDirt, whether or not its source is known:
+
+```json
+{"op": "notes", "on": true}
+{"ok": true}
+{"event": "note", "slot": "d1", "time": 1766431200.25, "dur": 0.5, "color": null, "s": "superpiano", "n": 3, "note": null}
+```
+
+`slot`, `time`, `dur` and `color` mean the same as in highlights, and `"on": false` and slow clients work the same way. A connection can ask for both.
+
+| field | meaning |
+|---|---|
+| `s` | the sound's name, or `null` |
+| `n` | the `n` control, or `null` |
+| `note` | the `note` control in semitones, where 0 is middle C, or `null` |
+
+SuperDirt uses `n` as the pitch for its synths when there is no `note`, as in `n("0 3").s("superpiano")`. For samples `n` picks the sample. Plink can't tell which names are synths, so the client decides. Controls such as `octave` and `speed` also change the pitch and aren't included. A chord sends a message per note, and an event SuperDirt can't play sends none.
 
 ### Problems while playing
 

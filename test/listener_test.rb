@@ -32,11 +32,19 @@ class ListenerTest < Minitest::Test
     sock
   end
 
-  def receive(sock) = Timeout.timeout(5) { sock.gets&.then { JSON.parse(it) } }
+  # The next message. Events that came before a reply are kept for later.
+  def receive(sock) = early(sock).shift || read(sock)
+
+  def read(sock) = Timeout.timeout(5) { sock.gets&.then { JSON.parse(it) } }
+  def early(sock) = (@early ||= Hash.new { |h, k| h[k] = [] })[sock]
 
   def ask(sock, **req)
     sock.puts(JSON.generate(req))
-    receive(sock)
+    while (msg = read(sock))
+      return msg unless msg.key?("event")
+
+      early(sock) << msg
+    end
   end
 
   # REPL.report prints errors; keep them out of the test output.
@@ -174,8 +182,8 @@ class ListenerTest < Minitest::Test
     assert_equal ["highlight", nil, nil], got.values_at("event", "slot", "color")
   end
 
-  # The warning comes last, so no highlight came before it.
-  def assert_no_highlights(sock)
+  # The warning comes last, so nothing came before it.
+  def assert_nothing_sent(sock)
     sleep 0.2
     Plink.notify(:warning, nil, "last")
     assert_equal "warning", receive(sock)["event"]
@@ -186,11 +194,11 @@ class ListenerTest < Minitest::Test
     editor = client
     ask(editor, op: "highlights", on: true)
     run_code('d1 s("bd*32")', sock: editor)
-    assert_no_highlights(editor)
+    assert_nothing_sent(editor)
     assert_equal "warning", receive(log)["event"]
     assert ask(editor, op: "highlights", on: false)["ok"]
     run_code('d1 s("bd*32")', sock: editor, gen: 1)
-    assert_no_highlights(editor)
+    assert_nothing_sent(editor)
   end
 
   def test_highlights_requests
@@ -200,6 +208,45 @@ class ListenerTest < Minitest::Test
     assert_match(/unknown op/, ask(sock, op: "nope", on: true)["error"])
     refute ask(client(token: nil), op: "highlights", on: true)["ok"]
     assert ask(client(token: nil), op: "highlights", on: true, token: "secret")["ok"]
+  end
+
+  def notes(code, count)
+    sock = client
+    assert ask(sock, op: "notes", on: true)["ok"]
+    run_code(code, sock:)
+    Array.new(count) { receive(sock) }
+  end
+
+  def test_notes
+    got = notes('d1 note("[0,4]*16").s("superpiano").color("red").legato(2).nudge(5)', 2)
+    assert_equal %w[event slot time dur color s n note], got.first.keys
+    assert_equal ["note", "d1", "superpiano", nil, "red"], got.first.values_at("event", "slot", "s", "n", "color")
+    assert_equal [0, 4], got.map { it["note"] }.sort
+    assert_in_delta Time.now.to_f + 5.2, got.first["time"], 0.3
+    assert_in_delta 0.25, got.first["dur"]
+  end
+
+  def test_notes_with_only_n_or_a_plain_name
+    assert_equal ["bd", 3, nil], notes('d1 s("bd:3*32")', 1).first.values_at("s", "n", "note")
+    assert_equal ["hh", nil, nil], notes('d1 "hh*32"', 1).first.values_at("s", "n", "note")
+  end
+
+  # NaN can't be sent as JSON, and a number alone can't be played.
+  def test_notes_that_are_not_numbers_or_not_playable
+    assert_nil notes('d1 s("bd*32").fmap { it.merge(n: Float::NAN) }', 1).first["n"]
+    sock = client
+    ask(sock, op: "notes", on: true)
+    run_code('d1 "1*32"', sock:)
+    assert_nothing_sent(sock)
+  end
+
+  def test_feeds_are_separate
+    sock = client
+    ask(sock, op: "notes", on: true)
+    ask(sock, op: "highlights", on: true)
+    assert ask(sock, op: "notes", on: false)["ok"]
+    run_code('d1 s("bd*32")', sock:, gen: 1)
+    assert_equal %w[highlight highlight], Array.new(2) { receive(sock)["event"] }
   end
 
   def test_errors_keep_their_lines_with_a_gen

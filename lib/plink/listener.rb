@@ -28,8 +28,10 @@ module Plink
     EVAL_TIMEOUT = 10
     # Messages waiting for a client that doesn't read. Past this, new ones are dropped.
     MAX_WAITING = 1000
-    # Highlights are dropped sooner, to leave room for replies and problems.
-    MAX_HIGHLIGHTS_WAITING = 500
+    # Highlights and notes are dropped sooner, to leave room for replies and problems.
+    MAX_FEED_WAITING = 500
+    # What a client can ask to be sent, and the method that makes the message.
+    FEEDS = { "highlights" => :highlight, "notes" => :note }.freeze
 
     class Error < StandardError; end
 
@@ -37,9 +39,11 @@ module Plink
     # a client that stops reading can't hold up the scheduler thread, which
     # sends events.
     class Client
-      attr_accessor :authed, :highlights
+      attr_accessor :authed
+      attr_reader :feeds
 
       def initialize(sock)
+        @feeds = []
         @sock = sock
         @queue = Queue.new
         @writer = Thread.new do
@@ -107,10 +111,10 @@ module Plink
 
     def start
       @handler = Plink.on_event { |event| broadcast(event) }
-      @highlighter = method(:highlight)
+      @announcer = method(:announce)
       @scheduler = REPL.scheduler
-      # Ebb's client has no outputs: Ebb sends its own highlights.
-      @scheduler.outputs << @highlighter if @scheduler.respond_to?(:outputs)
+      # Ebb's client has no outputs: Ebb sends its own.
+      @scheduler.outputs << @announcer if @scheduler.respond_to?(:outputs)
       @thread = Thread.new do
         loop do
           sock = @server.accept
@@ -124,7 +128,7 @@ module Plink
 
     def stop
       Plink.off_event(@handler)
-      @scheduler.outputs.delete(@highlighter) if @scheduler.respond_to?(:outputs)
+      @scheduler.outputs.delete(@announcer) if @scheduler.respond_to?(:outputs)
       @server.close
       @thread&.join(1)
       @lock.synchronize { @clients.dup }.each(&:close)
@@ -145,22 +149,56 @@ module Plink
       @lock.synchronize { @clients.select(&:authed) }.each { it.send(event) }
     end
 
-    # A scheduler output: tells the clients that asked which words of the
-    # source an event comes from. Called ahead of the sound, for each event.
-    def highlight(event)
-      clients = @lock.synchronize { @clients.select(&:highlights) }
+    # A scheduler output, called ahead of the sound for each event: tells the
+    # clients that asked what is about to sound.
+    def announce(event)
+      clients = @lock.synchronize { @clients.reject { it.feeds.empty? } }
       return if clients.empty?
 
+      FEEDS.each do |op, build|
+        listening = clients.select { it.feeds.include?(op) }
+        msg = listening.any? && send(build, event)
+        listening.each { it.send(msg, max: MAX_FEED_WAITING) } if msg
+      end
+    end
+
+    # Which words of the source the event comes from.
+    def highlight(event)
       ranges = event.hap.context[:locations]&.filter_map { it[:at] }&.uniq
       return if ranges.nil? || ranges.empty?
 
-      controls = event.value.is_a?(Hash) ? event.value : {}
-      # SuperDirt applies these two itself.
-      legato = controls[:legato].is_a?(Numeric) ? controls[:legato] : 1
-      nudge = controls[:nudge].is_a?(Numeric) ? controls[:nudge] : 0
-      msg = { event: "highlight", slot: Plink.slot_name(event.id), ranges:, time: (event.time + nudge).to_f,
-              dur: (event.delta * legato).to_f, color: controls[:color]&.to_s&.scrub }
-      clients.each { it.send(msg, max: MAX_HIGHLIGHTS_WAITING) }
+      { event: "highlight", slot: Plink.slot_name(event.id), ranges:, **timing(event) }
+    end
+
+    # What SuperDirt gets to play. n is the pitch for its synths and the
+    # sample's number otherwise; only the client can tell which is meant.
+    def note(event)
+      return unless event.value.is_a?(Hash) || event.value.is_a?(String)
+
+      controls = controls(event)
+      { event: "note", slot: Plink.slot_name(event.id), **timing(event),
+        s: first(controls[:s])&.to_s&.scrub, n: number(controls[:n]), note: number(controls[:note]) }
+    end
+
+    # SuperDirt applies nudge and legato itself.
+    def timing(event)
+      controls = controls(event)
+      { time: (event.time + (number(controls[:nudge]) || 0)).to_f,
+        dur: (event.delta * (number(controls[:legato]) || 1)).to_f,
+        color: controls[:color]&.to_s&.scrub }
+    end
+
+    def controls(event) = event.value.is_a?(Hash) ? event.value : { s: event.value }
+
+    # Of a list, SuperDirt gets the first.
+    def first(value) = value.is_a?(Array) ? value.first : value
+
+    def number(value)
+      value = first(value)
+      return unless value.is_a?(Integer) || value.is_a?(Float) || value.is_a?(Rational)
+
+      value = value.to_f if value.is_a?(Rational)
+      value if value.finite? # JSON has no NaN or infinity
     end
 
     def serve(sock)
@@ -198,10 +236,10 @@ module Plink
     end
 
     def operate(client, req)
-      return failure(req, "unknown op #{req['op'].inspect} (there is only \"highlights\")") if req["op"] != "highlights"
+      return failure(req, "unknown op #{req['op'].inspect} (try #{FEEDS.keys.join(', ')})") unless FEEDS.key?(req["op"])
       return failure(req, "on must be true or false") unless [true, false].include?(req["on"])
 
-      client.highlights = req["on"]
+      @lock.synchronize { req["on"] ? client.feeds.push(req["op"]).uniq! : client.feeds.delete(req["op"]) }
       with_id(req, ok: true)
     end
 
