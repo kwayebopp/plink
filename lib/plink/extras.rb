@@ -168,11 +168,12 @@ module Plink
   # -- quantise (Tidal) --------------------------------------------------------
 
   # Rounds numbers to the nearest 1/+n+ (quantise(1) rounds to integers).
-  # qfloor and qceil round down and up.
-  { quantise: :round, qfloor: :floor, qceil: :ceil }.each do |name, how|
+  # Halves go to the even neighbour, as Haskell's round does in Tidal:
+  # 0.5, 1.5, 2.5 become 0, 2, 2. qfloor and qceil round down and up.
+  { quantise: ->(r) { r.round(half: :even) }, qfloor: :floor.to_proc, qceil: :ceil.to_proc }.each do |name, how|
     register(name) do |n, pat|
       n = R.to_r(n)
-      pat.fmap { |x| ((R.to_r(x) * n).public_send(how) / n).then { it.denominator == 1 ? it.to_i : it.to_f } }
+      pat.fmap { |x| (how.call(R.to_r(x) * n) / n).then { it.denominator == 1 ? it.to_i : it.to_f } }
     end
   end
 
