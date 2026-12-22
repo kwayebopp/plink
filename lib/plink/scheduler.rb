@@ -55,6 +55,9 @@ module Plink
     # whole session). These must never kill the scheduler thread.
     QUERY_ERRORS = [StandardError, ScriptError, SystemStackError, SystemExit].freeze
 
+    # How long #set's check may take before the line is refused.
+    CHECK_TIMEOUT = 1.0
+
     # A pattern failed its check in #set. A StandardError whatever the
     # pattern raised, so callers can rescue it normally; #cause holds the
     # original.
@@ -74,6 +77,7 @@ module Plink
       @thread = nil
       @last_cycle = nil
       @solo = []
+      @hushed = nil
     end
 
     def cps = @clock.cps
@@ -101,7 +105,31 @@ module Plink
     end
 
     def remove(id) = @lock.synchronize { @slots.delete(id) }
-    def hush = @lock.synchronize { @slots.clear && @solo.clear }
+
+    # Silences every slot. The slots (with their history) and solo are kept,
+    # for #unhush. Hushing again while silent keeps the first snapshot.
+    def hush
+      @lock.synchronize do
+        @hushed = { slots: @slots.dup, solo: @solo.dup } unless @slots.empty? && @hushed
+        @slots.clear
+        @solo.clear
+      end
+    end
+
+    # Brings back what the last #hush silenced. A slot played since then
+    # keeps its new pattern; solo comes back only if none is set now.
+    # Returns false when there's nothing to restore.
+    def unhush
+      @lock.synchronize do
+        return false unless @hushed
+
+        @hushed[:slots].each { |id, slot| @slots[id] ||= slot }
+        @solo = @hushed[:solo] if @solo.empty?
+        @hushed = nil
+        true
+      end
+    end
+
     def mute(*ids) = @lock.synchronize { ids.each { @slots[it]&.muted = true } }
     def unmute(*ids) = @lock.synchronize { ids.each { @slots[it]&.muted = false } }
     def solo(*ids) = @lock.synchronize { @solo |= ids }
@@ -202,13 +230,27 @@ module Plink
       nil
     end
 
-    # Fails fast, at eval time, so the slot's old pattern keeps playing.
+    # Fails fast, at eval time, so the slot's old pattern keeps playing. The
+    # query runs in a worker thread with a time limit, so a pattern that
+    # hangs can't freeze the REPL.
     def check(pattern)
-      pattern.query_span(0, 1, propagate_exceptions: true)
-    rescue StandardError
-      raise
-    rescue *QUERY_ERRORS => e
-      raise PatternError, "#{e.class}: #{e.message}"
+      worker = Thread.new do
+        Thread.current.report_on_exception = false
+        pattern.query_span(0, 1, propagate_exceptions: true)
+        nil
+      rescue *QUERY_ERRORS => e
+        e
+      end
+      unless worker.join(CHECK_TIMEOUT)
+        worker.kill
+        raise PatternError,
+              "took longer than #{(CHECK_TIMEOUT * 1000).round} ms to compute cycle 0; is the pattern too heavy?"
+      end
+      error = worker.value
+      return unless error
+      raise error if error.is_a?(StandardError)
+
+      raise PatternError, "#{error.class}: #{error.message}"
     end
 
     # Floats to exact rationals, snapped to a fine grid so spans join exactly.

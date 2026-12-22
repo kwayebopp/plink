@@ -52,6 +52,15 @@ class REPLTest < Minitest::Test
     Plink.logger = old
   end
 
+  def test_unhush
+    @live.d1 @live.s("bd")
+    assert_equal :hushed, @live.hush
+    assert_nil @live.d1
+    assert_equal :unhushed, @live.unhush
+    assert_equal [{ s: "bd" }], first_values(@live.d1)
+    assert_equal :nothing, @live.unhush
+  end
+
   def test_tempo
     @live.cps 1
     assert_in_delta 1.0, @live.cps

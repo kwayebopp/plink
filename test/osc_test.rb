@@ -248,6 +248,43 @@ class SchedulerTest < Minitest::Test
     assert_empty @sched.slots
   end
 
+  def test_unhush_restores_what_hush_silenced
+    @sched.set(:d1, s("bd"))
+    @sched.set(:d1, s("cp"))
+    @sched.set(:d2, s("hh"))
+    @sched.solo(:d1)
+    @sched.hush
+    @sched.hush # a second hush keeps the first snapshot
+    @sched.set(:d2, s("sd"))
+    @sched.set(:d3, s("bd"))
+    assert @sched.unhush
+    assert_equal %i[d1 d2 d3], @sched.slots.keys.sort
+    assert_equal [{ s: "sd" }], first_values(@sched.slots[:d2].pattern), "played since the hush: keeps its new pattern"
+    assert_equal [{ s: "cp" }], first_values(@sched.slots[:d1].pattern)
+    assert_equal 1, @sched.slots[:d1].history.size, "history comes back too"
+    assert_equal [:d1], @sched.instance_variable_get(:@solo)
+    refute @sched.unhush, "nothing left to restore"
+  end
+
+  def test_unhush_keeps_a_solo_set_since
+    @sched.set(:d1, s("bd"))
+    @sched.solo(:d1)
+    @sched.hush
+    @sched.set(:d2, s("hh"))
+    @sched.solo(:d2)
+    @sched.unhush
+    assert_equal [:d2], @sched.instance_variable_get(:@solo)
+  end
+
+  def test_check_times_out_on_a_pattern_that_hangs
+    @sched.set(:d1, s("bd"))
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    err = assert_raises(Plink::Scheduler::PatternError) { @sched.set(:d1, Plink::Pattern.new { sleep }) }
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 1.5
+    assert_equal "took longer than 1000 ms to compute cycle 0; is the pattern too heavy?", err.message
+    assert_equal [{ s: "bd" }], first_values(@sched.slots[:d1].pattern)
+  end
+
   def test_history_keeps_the_last_eight
     10.times { @sched.set(:d1, s("x#{it}")) }
     assert_equal((1..8).map { "x#{it}" }, @sched.slots[:d1].history.map { it.first_cycle.first.value[:s] })
