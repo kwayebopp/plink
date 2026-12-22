@@ -42,7 +42,7 @@ exe/cyclone --no-boot           # don't start SuperCollider; use a SuperDirt you
 On start, `exe/cyclone` checks for SuperDirt on the port (it sends `/dirt/hello`):
 
 - **SuperDirt is running:** Cyclone uses it and leaves it running when you quit.
-- **SuperDirt isn't running:** Cyclone starts `sclang` and waits until SuperDirt is listening. It stops `sclang` and `scsynth` again on exit (`q`, Ctrl-D, or SIGTERM).
+- **SuperDirt isn't running:** Cyclone starts `sclang`. It waits until SuperDirt is listening and `scsynth` has loaded every sample (`/sync`). It stops `sclang` and `scsynth` again on exit (`q`, Ctrl-D, or SIGTERM).
   - If your `startup.scd` already starts SuperDirt, it is used as is, so your audio device and sample settings apply.
   - Otherwise Cyclone starts SuperDirt with default settings.
 - **Something else holds the port** (often a leftover `scsynth`): Cyclone says which process, and starts without sound.

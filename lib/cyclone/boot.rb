@@ -21,6 +21,7 @@ module Cyclone
   # it, and #stop can end sclang and the scsynth it started together.
   class Boot
     READY = /SuperDirt: listening (?:to Tidal )?on port (\d+)/
+    SERVER = /Booting server '[^']*' on address ([\d.]+):(\d+)/
     SCLANG_PATHS = [
       "/Applications/SuperCollider.app/Contents/MacOS/sclang",
       "/Applications/SuperCollider/SuperCollider.app/Contents/MacOS/sclang"
@@ -131,7 +132,13 @@ module Cyclone
       reader, writer = IO.pipe
       @pid = Process.spawn(*args, in: File::NULL, out: writer, err: writer, pgroup: true)
       writer.close
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       wait_ready(reader, timeout, &on_line)
+      # SuperDirt says it's listening before scsynth has read all samples
+      # (unless startup.scd calls s.sync): playing then gives "no buffer
+      # data" and late events. /sync answers once those reads are done.
+      left = timeout - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+      wait_server_synced(left) if @server
       self
     rescue StandardError
       stop
@@ -172,6 +179,26 @@ module Cyclone
       nil
     end
 
+    def wait_server_synced(timeout)
+      host, port = @server
+      sock = UDPSocket.new
+      sock.bind("127.0.0.1", 0)
+      id = rand(1 << 30)
+      sock.send(OSC.message("/sync", id), 0, host, port)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + [timeout, 1].max
+      loop do
+        left = deadline - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        raise Error, "SuperDirt's samples didn't finish loading in time (log: #{@log_path})" if left <= 0
+
+        next unless sock.wait_readable([left, 0.5].min)
+
+        address, args = OSC.decode_message(sock.recvfrom(65_536).first)
+        return if address == "/synced" && args.first == id
+      end
+    ensure
+      sock&.close
+    end
+
     # Copies sclang's output to the log for as long as it runs, and passes
     # lines to +on_line+ only until SuperDirt is ready.
     def wait_ready(reader, timeout, &on_line)
@@ -183,6 +210,7 @@ module Cyclone
           reader.each_line do |line|
             log.write(line)
             @on_line&.call(line)
+            @server ||= [::Regexp.last_match(1), ::Regexp.last_match(2).to_i] if line =~ SERVER
             ready << ::Regexp.last_match(1).to_i if line =~ READY
           end
         end

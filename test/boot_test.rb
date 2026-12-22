@@ -15,7 +15,7 @@ class BootTest < Minitest::Test
 
   def teardown
     FileUtils.rm_f(@pidfile)
-    %w[FAKE_CHILD_PIDFILE FAKE_PORT FAKE_MODE].each { ENV.delete(it) }
+    %w[FAKE_CHILD_PIDFILE FAKE_PORT FAKE_MODE FAKE_SERVER_PORT].each { ENV.delete(it) }
   end
 
   def alive?(pid)
@@ -39,6 +39,41 @@ class BootTest < Minitest::Test
     refute boot.running?
     sleep 0.1
     refute alive?(child), "stop must also end sclang's children (scsynth)"
+  end
+
+  def test_waits_for_scsynth_to_finish_loading_samples
+    server = UDPSocket.new
+    server.bind("127.0.0.1", 0)
+    ENV["FAKE_SERVER_PORT"] = server.addr[1].to_s
+    synced_at = nil
+    responder = Thread.new do
+      data, (_, port, host) = server.recvfrom(1024)
+      address, args = Cyclone::OSC.decode_message(data)
+      sleep 0.3 # scsynth still reading buffers
+      synced_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      server.send(Cyclone::OSC.message("/synced", *args), 0, host, port) if address == "/sync"
+    end
+    boot = Cyclone::Boot.new(sclang: FAKE)
+    boot.start(timeout: 5)
+    returned_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    responder.join
+    assert synced_at, "start must send /sync to scsynth"
+    assert_operator returned_at, :>=, synced_at
+  ensure
+    boot&.stop
+    server&.close
+  end
+
+  def test_scsynth_that_never_syncs_times_out
+    server = UDPSocket.new
+    server.bind("127.0.0.1", 0)
+    ENV["FAKE_SERVER_PORT"] = server.addr[1].to_s
+    boot = Cyclone::Boot.new(sclang: FAKE)
+    err = assert_raises(Cyclone::Boot::Error) { boot.start(timeout: 1) }
+    assert_includes err.message, "samples didn't finish loading"
+    refute boot.running?
+  ensure
+    server&.close
   end
 
   def test_early_exit_raises_with_log
