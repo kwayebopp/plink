@@ -80,10 +80,42 @@ class ListenerTest < Minitest::Test
     assert_empty reply["slots"]
   end
 
+  def test_replies_always_have_every_field
+    fields = %w[ok slots value output gen error errors]
+    good = run_code("1")
+    assert_equal fields, good.keys
+    assert_equal [nil, nil, []], good.values_at("gen", "error", "errors")
+    bad = run_code("d1 s(\"bd\").fmap { raise \"boom\" }\n5")
+    assert_equal fields, bad.keys
+    assert_nil bad["value"]
+    assert_equal fields, ask(client, eval: 1).keys
+  end
+
+  def test_positions_are_in_error_but_not_in_messages
+    reply = run_code("nope", source: "set.rb", line: 4)
+    assert_match(/\Aset.rb:5: NameError: /, reply["error"])
+    assert_match(/\ANameError: /, reply["errors"].first["message"])
+    reply = run_code("d1 s(", source: "set.rb", line: 4)
+    assert_match(/\Aset.rb:5: SyntaxError: syntax error/, reply["error"])
+    refute_match(/set.rb/, reply["errors"].first["message"])
+    assert_match(/\Aeditor:1: /, run_code("nope")["error"])
+  end
+
+  def test_long_text_is_cut
+    reply = run_code('puts "é" * 20_000; "y" * 5000')
+    assert_equal [2001, 10_001], [reply["value"].size, reply["output"].size]
+    assert_equal %w[… …], [reply["value"][-1], reply["output"][-1]]
+  end
+
+  def test_stopped_code_still_reports_what_it_did
+    reply = run_code("d1 s(\"bd\")\nputs 1\nloop { sleep 0.01 }")
+    assert_equal [false, ["d1"], "1\n"], reply.values_at("ok", "slots", "output")
+  end
+
   def test_a_failed_replacement_keeps_the_old_pattern
     sock = client
     run_code('d1 s("bd")', sock:)
-    message = run_code('d1 s("bd").fmap { raise "boom" }', sock:)["error"]
+    message = run_code('d1 s("bd").fmap { raise "boom" }', sock:)["errors"].first["message"]
     assert_equal "d1: RuntimeError: boom\n(previous pattern kept playing)", message
   end
 
@@ -96,7 +128,7 @@ class ListenerTest < Minitest::Test
   def test_accented_text
     sock = client
     assert_equal ["é".inspect, "é\n"], run_code('puts "é"; "é"', sock:).values_at("value", "output")
-    assert_equal "d1: RuntimeError: é", run_code('d1 s("bd").fmap { raise "é" }', sock:)["error"]
+    assert_equal "editor:1: d1: RuntimeError: é", run_code('d1 s("bd").fmap { raise "é" }', sock:)["error"]
   end
 
   def test_exit_and_endless_code_dont_stop_plink

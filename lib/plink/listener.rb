@@ -24,6 +24,7 @@ module Plink
     PORT = 6015
     MAX_LINE = 1024 * 1024
     MAX_VALUE = 2000
+    MAX_OUTPUT = 10_000
     EVAL_TIMEOUT = 10
     # Messages waiting for a client that doesn't read. Past this, new ones are dropped.
     MAX_WAITING = 1000
@@ -145,7 +146,7 @@ module Plink
         break unless client.authed
       end
     rescue Error => e
-      client.send({ ok: false, error: e.message })
+      client.send(failure({}, e.message))
     rescue IOError, SystemCallError
       nil
     ensure
@@ -155,28 +156,39 @@ module Plink
 
     def answer(client, line)
       req = JSON.parse(line)
-      return failure(nil, "a request must be a JSON object") unless req.is_a?(Hash)
+      return failure({}, "a request must be a JSON object") unless req.is_a?(Hash)
 
-      id = req["id"]
       client.authed ||= OpenSSL.secure_compare(req["token"].to_s, @token)
-      return failure(id, "wrong or missing token (it is in #{@token_file})") unless client.authed
-      return reply(id, ok: true, version: VERSION) unless req.key?("eval")
+      return failure(req, "wrong or missing token (it is in #{@token_file})") unless client.authed
+      return with_id(req, ok: true, version: VERSION) unless req.key?("eval")
 
-      code, source, first = req.values_at("eval", "source", "line")
-      return failure(id, "eval must be a string") unless code.is_a?(String)
-      return failure(id, "source must be a string") unless source.nil? || source.is_a?(String)
-      unless first.nil? || (first.is_a?(Integer) && first >= 0)
-        return failure(id,
-                       "line must be a whole number, from 0")
-      end
+      problem = invalid(req)
+      return failure(req, problem) if problem
 
-      reply(id, **evaluate(code, source || "(listen)", first || 0), **(req.key?("gen") ? { gen: req["gen"] } : {}))
+      source = req["source"] || "editor"
+      reply(req, source, **evaluate(req["eval"], source, req["line"] || 0))
     rescue JSON::ParserError, EncodingError
-      failure(nil, "not valid JSON")
+      failure({}, "not valid JSON")
     end
 
-    def reply(id, **fields) = id.nil? ? fields : { id:, **fields }
-    def failure(id, message) = reply(id, ok: false, error: message)
+    def invalid(req)
+      code, source, first = req.values_at("eval", "source", "line")
+      return "eval must be a string" unless code.is_a?(String)
+      return "source must be a string" unless source.nil? || source.is_a?(String)
+
+      "line must be a whole number, from 0" unless first.nil? || (first.is_a?(Integer) && first >= 0)
+    end
+
+    def with_id(req, **fields) = req["id"].nil? ? fields : { id: req["id"], **fields }
+
+    def failure(req, message) = reply(req, nil, errors: [{ slot: nil, line: nil, message: }])
+
+    # Every field is always there, so clients needn't check. Ebb replies the same way.
+    def reply(req, source, errors:, slots: [], value: nil, output: "")
+      error = errors.map { "#{"#{source}:#{it[:line] + 1}: " if it[:line]}#{it[:message]}" }.join("\n")
+      with_id(req, ok: errors.empty?, slots:, value: (value if errors.empty?), output:, gen: req["gen"],
+                   error: (error unless errors.empty?), errors:)
+    end
 
     # One evaluation at a time. It gets its own thread, so code that never
     # returns can be stopped; the music plays on meanwhile.
@@ -207,16 +219,21 @@ module Plink
       end
     end
 
-    # The value as the REPL shows it, cut short if it's long.
-    def show(value)
-      text = value.inspect.scrub
-      text.size > MAX_VALUE ? "#{text[0, MAX_VALUE]}…" : text
+    # The value as the REPL shows it.
+    def show(value) = cut(value.inspect, MAX_VALUE)
+
+    def cut(text, max)
+      text = text.scrub
+      text.size > max ? "#{text[0, max]}…" : text
     end
 
     def result(run, value, output, source)
-      errors = run.errors.map { |e| { slot: e[:slot], line: error_line(e, source), message: e[:message] } }
-      res = { ok: errors.empty?, slots: run.slots.uniq, value:, output: output.scrub }
-      errors.empty? ? res : res.merge(error: errors.map { it[:message] }.join("\n"), errors:)
+      errors = run.errors.map do |e|
+        # A syntax error's message starts with its position, which :line already gives.
+        message = e[:error].is_a?(SyntaxError) ? e[:message].sub(/#{Regexp.escape(source)}:\d+: /, "") : e[:message]
+        { slot: e[:slot], line: error_line(e, source), message: }
+      end
+      { slots: run.slots.uniq, value:, output: cut(output, MAX_OUTPUT), errors: }
     end
 
     # Where in the source an error came from, as a 0-based line, if known:

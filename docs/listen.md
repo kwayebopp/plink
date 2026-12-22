@@ -10,6 +10,8 @@ Plink makes a new token each time it starts and writes it to `~/.local/state/pli
 
 ## Messages
 
+[Ebb](https://github.com/kwayebopp/ebb) uses the same evaluation replies and problem messages, so one editor client works with both. This page is the shared description, so change both projects together. How they connect differs: Ebb never runs code sent to its port, and its docs describe how to evaluate there.
+
 One JSON object per line, in both directions. A request may carry an `id`, which its reply repeats.
 
 A connection's first request must include `token`; later ones needn't. A wrong or missing token gets an error, and the connection is closed. A request with nothing to evaluate just checks the token:
@@ -23,7 +25,7 @@ A connection's first request must include `token`; later ones needn't. A wrong o
 
 ```json
 {"id": 1, "eval": "d1 s(\"bd sn\")", "source": "dilla.rb", "line": 6, "gen": 3}
-{"id": 1, "ok": true, "slots": ["d1"], "value": "d1 ▶ #<Pattern ...>", "output": "", "gen": 3}
+{"id": 1, "ok": true, "slots": ["d1"], "value": "d1 ▶ #<Pattern ...>", "output": "", "gen": 3, "error": null, "errors": []}
 ```
 
 | request field | meaning |
@@ -36,20 +38,26 @@ A connection's first request must include `token`; later ones needn't. A wrong o
 | reply field | meaning |
 |---|---|
 | `ok` | whether it ran without errors |
-| `slots` | the slots it played. Empty for `hush`, `cps`, `once` and the like |
-| `value` | the last value, as the REPL would show it (cut at 2000 characters), or `null` after an error |
-| `output` | what the code printed, for example with `show` |
-| `gen` | the request's `gen`, if it had one |
-| `error` | only after an error: every message, one after the other |
-| `errors` | only after an error: a list of `{"slot", "line", "message"}` |
+| `slots` | the slots it played, including any before an error. Empty for `hush`, `cps`, `once` and the like |
+| `value` | the last value, as the REPL would show it, or `null` after an error. At most 2000 characters |
+| `output` | what the code printed, for example with `show`, or `""`. At most 10000 characters |
+| `gen` | the request's `gen`, or `null` |
+| `error` | `null`, or every error as one text to show |
+| `errors` | `[]`, or a list of `{"slot", "line", "message"}` |
 
-`line` in `errors` is 0-based in `source`, or `null` if it isn't known. `slot` is `null` for an error outside a slot.
+Every reply to an evaluation has all of these fields. When `value` or `output` is longer than its limit, the start is kept and `…` is added.
+
+In `errors`:
+
+- `line` is 0-based in `source`, like the request's. It is the best line known, which may be where the statement starts, or `null`.
+- `slot` is `null` for an error outside a slot.
+- `message` leaves out the position. `error` puts it first, as `source:line: message`, with a 1-based line for people to read. Don't take the line from there.
+
+A rejected pattern is an error even when the slot's old pattern keeps playing. `source` is `"editor"` if the request has none.
 
 `d1` reports its own errors and the code after it still runs, so there can be several errors, and `slots` can list slots that did play. Any other error ends the evaluation. That includes a mistake in mini-notation, because `s("bd [")` fails before `d1` sees it.
 
-Ebb's `eval_source` replies with the same `ok`, `slots`, `value`, `gen` and `error`. `output` and `errors` are Plink's own.
-
-Evaluations run one at a time and share local variables. One that takes longer than 10 seconds is stopped with an error. `exit` doesn't stop Plink.
+Evaluations run one at a time and share local variables. One that takes longer than 10 seconds is stopped with an error; the reply still lists what it played and printed. `exit` doesn't stop Plink.
 
 ### Problems while playing
 
@@ -62,4 +70,4 @@ A pattern can fail long after its reply. Every connection that has given the tok
 {"event": "error", "slot": null, "message": "..."}
 ```
 
-`slot` is `null` for a failed `once`. A log window can open its own connection, give the token and only read.
+`slot` is `null` for a failed `once`. A log window can open its own connection, give the token and only read. Clients should show an `event` they don't know as plain text.
