@@ -210,6 +210,14 @@ bundle exec rubocop
 
 Most of the test suite is ported from Strudel's own tests (`packages/pattern`, `packages/mini`), so behaviour is checked against Strudel's expected output.
 
+## AI use
+
+Plink is a port of TidalCycles and Strudel, and its license follows theirs. Unlike them, it was written with substantial help from an AI coding assistant (Claude, by Anthropic), working under its author's direction. The assistant generated most of the code, tests and documentation. The author made the design decisions, chose what to build, and tested it with real SuperCollider. Many of the tests are ported from Strudel's own test suite, but read the code before relying on it.
+
+The Tidal and Strudel communities follow a [post-AI humane policy](https://codeberg.org/uzu/strudel/src/branch/main/POLICY.md) and decline LLM-generated contributions. Plink is not an official Tidal or Strudel project. Please don't submit code from it to either project, and don't bring questions about Plink to their channels.
+
+That policy also notes that LLM-generated code may have no copyright holder in many jurisdictions. Plink's AGPL-3.0-or-later license covers whatever parts of it are copyrightable.
+
 ## Credits and license
 
 Plink ports the design and algorithms of **Strudel** (© Strudel contributors, AGPL-3.0-or-later) and **TidalCycles** (© Tidal contributors, GPL-3.0). Many thanks to Alex McLean and everyone in the Tidal and Strudel communities.
