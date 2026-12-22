@@ -21,6 +21,7 @@ A full rewrite.
   - `d1` … `d16`, `hush`, `mute`, `solo`, `cps`, `bpm`, `once`, `fn`
   - String pattern methods (`"bd sn".fast(2).s`)
   - `--watch` mode, for live coding from any editor
+  - starts SuperCollider and SuperDirt when they aren't running, and stops them on exit (`--no-boot` to skip)
 - Test suite, largely ported from Strudel's.
 
 ### Changed

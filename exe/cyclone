@@ -1,19 +1,22 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# cyclone [file.rb ...] [--watch] [--host H] [--port P] [--cps N]
+# cyclone [file.rb ...] [--watch] [--host H] [--port P] [--cps N] [--no-boot]
 #
-# Starts a live-coding REPL connected to SuperDirt. Files are evaluated
-# first; with --watch they are re-evaluated every time you save them, so
-# you can live-code from any editor.
+# Starts a live-coding REPL connected to SuperDirt. Unless SuperDirt is
+# already running (or --no-boot), it starts SuperCollider with SuperDirt
+# first and stops it again on exit. Files are evaluated first; with --watch
+# they are re-evaluated every time you save them, so you can live-code from
+# any editor.
 
 RubyVM::YJIT.enable if defined?(RubyVM::YJIT) && !RubyVM::YJIT.enabled?
 
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "optparse"
 require "cyclone/repl"
+require "cyclone/boot"
 
-opts = { host: "127.0.0.1", port: 57_120, cps: 0.5, watch: false, repl: true }
+opts = { host: "127.0.0.1", port: 57_120, cps: 0.5, watch: false, repl: true, boot: true, boot_timeout: 90 }
 OptionParser.new do |o|
   o.banner = "usage: cyclone [options] [file.rb ...]"
   o.on("--host HOST", "SuperDirt host (127.0.0.1)") { opts[:host] = it }
@@ -21,11 +24,55 @@ OptionParser.new do |o|
   o.on("--cps CPS", Float, "cycles per second (0.5)") { opts[:cps] = it }
   o.on("-w", "--watch", "re-evaluate files when they change") { opts[:watch] = true }
   o.on("--no-repl", "don't start the REPL (with --watch)") { opts[:repl] = false }
+  o.on("--[no-]boot", "start SuperCollider + SuperDirt if not running (default: yes)") { opts[:boot] = it }
+  o.on("--boot-timeout SECONDS", Integer, "how long to wait for SuperDirt (90)") { opts[:boot_timeout] = it }
   o.on("-v", "--version") do
     puts Cyclone::VERSION
     exit
   end
 end.parse!
+
+# Start SuperDirt, unless it's running already, or remote, or --no-boot.
+def boot_superdirt(opts)
+  port = opts[:port]
+  local = %w[127.0.0.1 localhost ::1].include?(opts[:host])
+  return unless opts[:boot] && local
+  return puts("\e[2mSuperDirt already running on port #{port}\e[0m") if Cyclone::Boot.superdirt_alive?(port)
+
+  if Cyclone::Boot.port_in_use?(port)
+    owners = Cyclone::Boot.port_owners(port)
+    warn "\e[33mPort #{port} is held by #{owners.empty? ? 'another program' : owners.join(', ')}, " \
+         "but SuperDirt isn't answering there, so cyclone can't start it.\e[0m"
+    warn "\e[33mQuit that program (a leftover scsynth, say) and start cyclone again.\e[0m"
+    return
+  end
+
+  boot = Cyclone::Boot.new(port:)
+  unless Cyclone::Boot.sclang_path
+    warn "\e[33mSuperCollider not found (set SCLANG to sclang's path); starting without sound.\e[0m"
+    return
+  end
+
+  print "\e[2mstarting SuperCollider + SuperDirt"
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  boot.start(timeout: opts[:boot_timeout]) { print "." if it.include?("SuperDirt") || it.include?("loading") }
+  puts format(" ready (%.1fs)\e[0m", Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+  at_exit do
+    print "\e[2mstopping SuperDirt…"
+    boot.stop
+    puts " done\e[0m"
+  end
+  %w[TERM HUP].each { |sig| trap(sig) { exit } }
+  boot
+rescue Cyclone::Boot::Error => e
+  puts "\e[0m"
+  warn "\e[31m#{e.message}\e[0m"
+  log = File.exist?(boot.log_path) ? File.readlines(boot.log_path).last(15) : []
+  warn log.join unless log.empty?
+  nil
+end
+
+boot_superdirt(opts)
 
 Cyclone::REPL.scheduler = Cyclone::Scheduler.new(
   clock: Cyclone::Clock.new(cps: opts[:cps]),

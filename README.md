@@ -28,7 +28,7 @@ git clone https://github.com/kwayebopp/cyclone && cd cyclone
 bundle install
 ```
 
-You also need SuperCollider with SuperDirt running (`SuperDirt.start`), listening on the default port 57120.
+You also need [SuperCollider](https://supercollider.github.io) with the SuperDirt quark installed (`Quarks.install("SuperDirt")`). Cyclone starts it for you; see below.
 
 ## Play
 
@@ -36,7 +36,18 @@ You also need SuperCollider with SuperDirt running (`SuperDirt.start`), listenin
 exe/cyclone                     # REPL
 exe/cyclone --watch song.rb     # evaluate song.rb on every save; live-code from any editor
 exe/cyclone --cps 0.6 --port 57120 --host 127.0.0.1
+exe/cyclone --no-boot           # don't start SuperCollider; use a SuperDirt you run yourself
 ```
+
+On start, `exe/cyclone` checks for SuperDirt on the port (it sends `/dirt/hello`):
+
+- **SuperDirt is running:** Cyclone uses it and leaves it running when you quit.
+- **SuperDirt isn't running:** Cyclone starts `sclang` and waits until SuperDirt is listening. It stops `sclang` and `scsynth` again on exit (`q`, Ctrl-D, or SIGTERM).
+  - If your `startup.scd` already starts SuperDirt, it is used as is, so your audio device and sample settings apply.
+  - Otherwise Cyclone starts SuperDirt with default settings.
+- **Something else holds the port** (often a leftover `scsynth`): Cyclone says which process, and starts without sound.
+
+`sclang` is looked up in `$SCLANG`, then on `PATH`, then in `/Applications/SuperCollider.app`. Its output goes to `$TMPDIR/cyclone-superdirt.log`. If Cyclone itself is killed with `kill -9`, it can't stop SuperCollider; quit SuperCollider yourself in that case.
 
 In the REPL:
 
