@@ -11,6 +11,7 @@
 
 RubyVM::YJIT.enable if defined?(RubyVM::YJIT) && !RubyVM::YJIT.enabled?
 
+$stdout.sync = true
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "optparse"
 require "cyclone/repl"

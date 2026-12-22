@@ -48,7 +48,7 @@ On start, `exe/cyclone` checks for SuperDirt on the port (it sends `/dirt/hello`
   - Otherwise Cyclone starts SuperDirt with default settings.
 - **Something else holds the port** (often a leftover `scsynth`): Cyclone says which process, and starts without sound.
 
-`sclang` is looked up in `$SCLANG`, then on `PATH`, then in `/Applications/SuperCollider.app`. Its output goes to `$TMPDIR/cyclone-superdirt.log`. If Cyclone itself is killed with `kill -9`, it can't stop SuperCollider; quit SuperCollider yourself in that case.
+`sclang` is looked up in `$SCLANG`, then on `PATH`, then in `/Applications/SuperCollider.app`. Its output goes to `$TMPDIR/cyclone-superdirt.log`. SuperCollider is stopped even if Cyclone is killed with `kill -9` or crashes. A small guard script runs `sclang`, and it stops SuperCollider as soon as Cyclone's end of a pipe closes.
 
 In the REPL:
 

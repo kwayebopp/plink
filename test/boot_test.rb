@@ -76,6 +76,37 @@ class BootTest < Minitest::Test
     server&.close
   end
 
+  # SIGKILL skips at_exit, so only the guard can stop SuperCollider then.
+  def test_kill_9_of_cyclone_still_stops_supercollider
+    ready_file = File.join(Dir.tmpdir, "cyclone-ready-#{Process.pid}")
+    lib = File.expand_path("../lib", __dir__)
+    code = <<~RUBY
+      require "cyclone"
+      require "cyclone/boot"
+      Cyclone::Boot.new(sclang: #{FAKE.inspect}).start(timeout: 5)
+      File.write(#{ready_file.inspect}, "ok")
+      sleep
+    RUBY
+    owner = Process.spawn(RbConfig.ruby, "-I", lib, "-e", code)
+    50.times do
+      break if File.exist?(ready_file) && File.exist?(@pidfile) && !File.empty?(@pidfile)
+
+      sleep 0.1
+    end
+    child = child_pid
+    assert alive?(child), "fake scsynth should be running"
+    Process.kill(:KILL, owner)
+    Process.wait(owner)
+    40.times do
+      break unless alive?(child)
+
+      sleep 0.1
+    end
+    refute alive?(child), "SuperCollider must stop when cyclone is killed with -9"
+  ensure
+    FileUtils.rm_f(ready_file)
+  end
+
   def test_early_exit_raises_with_log
     ENV["FAKE_MODE"] = "die"
     boot = Cyclone::Boot.new(sclang: FAKE)

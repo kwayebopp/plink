@@ -20,6 +20,7 @@ module Cyclone
   # sclang runs in its own process group: Ctrl-C in the REPL doesn't reach
   # it, and #stop can end sclang and the scsynth it started together.
   class Boot
+    GUARD = File.expand_path("sclang_guard.sh", __dir__)
     READY = /SuperDirt: listening (?:to Tidal )?on port (\d+)/
     SERVER = /Booting server '[^']*' on address ([\d.]+):(\d+)/
     SCLANG_PATHS = [
@@ -130,8 +131,12 @@ module Cyclone
       end
 
       reader, writer = IO.pipe
-      @pid = Process.spawn(*args, in: File::NULL, out: writer, err: writer, pgroup: true)
+      # The guard stops SuperCollider when this pipe closes, which the OS
+      # does however this process ends (kill -9 too).
+      guard_r, @guard_w = IO.pipe
+      @pid = Process.spawn("/bin/sh", GUARD, *args, in: guard_r, out: writer, err: writer, pgroup: true)
       writer.close
+      guard_r.close
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       wait_ready(reader, timeout, &on_line)
       # SuperDirt says it's listening before scsynth has read all samples
@@ -149,6 +154,8 @@ module Cyclone
     def stop(grace: 3)
       return unless @pid
 
+      @guard_w&.close
+      @guard_w = nil
       signal_group(:TERM)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + grace
       until exited?
