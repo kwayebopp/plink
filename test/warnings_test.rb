@@ -32,12 +32,17 @@ class WarningsTest < Minitest::Test
     assert_empty warnings
   end
 
-  def test_control_map_given_to_s_warns
-    vals = first_values(s(ctrl(gain: "0.8*8"))) # as from s("hh*8".gain(0.8)) in the REPL
-    refute(vals.any? { it.key?(:s) }, "no sound name survives, which is why this deserves a warning")
-    assert_equal 1, warnings.size
-    assert_includes warnings.first, "s(...) got a control map"
-    assert_includes warnings.first, "check the parentheses"
+  def query!(pat, to = 1) = pat.query_span(0, to, propagate_exceptions: true)
+
+  def test_control_map_given_to_s_raises
+    err = assert_raises(ArgumentError) { query!(s(ctrl(gain: "0.8*8"))) } # as from s("hh*8".gain(0.8))
+    assert_includes err.message, "s(...) got a control map"
+    assert_includes err.message, "check the parentheses"
+    assert_raises(ArgumentError) { query!(n(ctrl(gain: 1))) }
+  end
+
+  def test_control_map_that_has_the_key_is_fine
+    assert_equal [{ s: "bd", gain: 1 }], first_values(s(ctrl(s: "bd", gain: 1)))
   end
 
   def test_converting_own_control_values_is_quiet
@@ -46,14 +51,11 @@ class WarningsTest < Minitest::Test
     assert_empty warnings
   end
 
-  def test_non_numbers_for_fast_slow_ply_hurry_warn_and_go_silent
+  def test_non_numbers_for_fast_slow_ply_hurry_raise
     %i[fast slow ply hurry].each do |fn|
-      assert_empty first_values(s("bd").public_send(fn, "x")), fn
+      err = assert_raises(ArgumentError, fn) { query!(s("bd").public_send(fn, "x")) }
+      assert_equal %(#{fn}("x"): expected a number), err.message
     end
-    expected = %i[fast slow ply hurry].map do |fn|
-      %(plink: warning: #{fn}("x"): expected a number, so the pattern is silent)
-    end
-    assert_equal expected, warnings
   end
 
   def test_numbers_and_numeric_strings_are_quiet
@@ -62,11 +64,40 @@ class WarningsTest < Minitest::Test
     assert_empty warnings
   end
 
-  def test_each_d1_warns_again
+  def live
     Plink::REPL.scheduler = Plink::Scheduler.new(outputs: [])
-    live = Plink::REPL.install(Object.new)
-    live.d1 live.ctrl(s: "bd", gian: 1)
-    live.d1 live.ctrl(s: "bd", gian: 1)
+    Plink::REPL.install(Object.new)
+  end
+
+  def test_d1_rejects_these_mistakes_and_keeps_the_working_pattern
+    l = live
+    l.d1 l.s("bd")
+    _, err = capture_io do
+      l.d1 l.s(l.ctrl(gain: 0.8))
+      l.d1 l.s("bd").fast("x")
+    end
+    assert_includes err, "s(...) got a control map"
+    assert_includes err, %(fast("x"): expected a number)
+    assert_equal [{ s: "bd" }], first_values(l.d1)
+  ensure
+    Plink::REPL.scheduler.stop
+  end
+
+  def test_bad_value_in_a_later_cycle_falls_back_to_previous_pattern
+    l = live
+    l.d1 l.s("bd")
+    l.d1 l.s("sn").fast("<1 x>") # cycle 0 is fine, cycle 1 raises
+    sched = Plink::REPL.scheduler
+    assert_equal [{ s: "bd" }], sched.send(:query_slot, :d1, sched.slots[:d1], 1.0, 2.0).map(&:value)
+    assert_includes warnings.last, "d1 failed: ArgumentError: fast(\"x\"): expected a number"
+  ensure
+    Plink::REPL.scheduler.stop
+  end
+
+  def test_each_d1_warns_again
+    l = live
+    l.d1 l.ctrl(s: "bd", gian: 1)
+    l.d1 l.ctrl(s: "bd", gian: 1)
     assert_equal(2, warnings.count { it.include?(":gian") })
   ensure
     Plink::REPL.scheduler.stop

@@ -77,20 +77,22 @@ module Plink
       pat = Plink.reify(value)
       pat = pat.to_notes if %i[n note].include?(name)
       pat.fmap do |v|
-        warn_control_map(name, v) if v.is_a?(Hash) && SOUND_KEYS.include?(name)
+        check_control_map(name, v) if v.is_a?(Hash) && SOUND_KEYS.include?(name)
         to_value(name, v)
       end
     end
 
     SOUND_KEYS = %i[s n note].freeze
 
-    # s(...) given control maps, usually from a misplaced parenthesis:
-    # s("hh*8".gain(0.8)) instead of s("hh*8").gain(0.8).
-    def warn_control_map(name, v)
+    # s(...) given control maps without a sound, usually from a misplaced
+    # parenthesis: s("hh*8".gain(0.8)) instead of s("hh*8").gain(0.8). It
+    # raises, so d1 keeps the slot's working pattern.
+    def check_control_map(name, v)
+      return if v.key?(name)
+
       wanted = name == :s ? "sound names" : "numbers"
-      Plink.warn_once([:control_map, name],
-                      "#{name}(...) got a control map #{v.inspect} instead of #{wanted}; " \
-                      "check the parentheses, e.g. #{name}(\"...\").gain(0.8)")
+      raise ArgumentError, "#{name}(...) got a control map #{v.inspect} instead of #{wanted}; " \
+                           "check the parentheses, e.g. #{name}(\"...\").gain(0.8)"
     end
   end
 

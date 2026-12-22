@@ -71,15 +71,20 @@ In the REPL:
 
 If a pattern has an error, Plink prints it on one line and **the previous pattern keeps playing**. This covers mini-notation typos, which come with a caret pointing at the problem, and errors raised when the pattern is first queried. If a pattern passes that check but fails on a later cycle, only its slot changes: it goes back to its previous pattern for the same cycle, so there's no gap, and Plink logs `d1 failed: …; back to its previous pattern`. Each slot remembers its last 8 patterns. A slot with no earlier pattern stops. `hush` clears the history.
 
-Some mistakes don't raise an error but would play wrong or silently, so Plink warns about them once when you enter the line:
+Plink also rejects two mistakes Ruby itself wouldn't catch, which would otherwise play wrong or silently. Like any other error, the line is refused and the previous pattern keeps playing:
+
+```
+d1: ArgumentError: s(...) got a control map {value: "hh", gain: 0.8} instead of sound names; check the parentheses, e.g. s("...").gain(0.8)
+d1: ArgumentError: fast("x"): expected a number
+```
+
+The second check covers `fast`, `slow`, `hurry` and `ply`. If a bad value only shows up in a later cycle, as in `fast("<1 x>")`, the slot goes back to its previous pattern when that cycle plays.
+
+A misspelled control name only gets a warning, and only when it is close to a known one. Custom synth parameters therefore still work:
 
 ```
 plink: warning: unknown control :gian (did you mean :gain?)
-plink: warning: s(...) got a control map {value: "hh", gain: 0.8} instead of sound names; check the parentheses, e.g. s("...").gain(0.8)
-plink: warning: fast("x"): expected a number, so the pattern is silent
 ```
-
-An unknown control name that isn't close to a known one isn't flagged, so custom synth parameters work without warnings.
 
 ## Writing patterns
 

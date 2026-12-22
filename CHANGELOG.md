@@ -23,7 +23,7 @@ A full rewrite, and a new name: the project was called Cyclone up to 0.1.0.
   - `--watch` mode, for live coding from any editor
   - starts SuperCollider and SuperDirt when they aren't running, and stops them on exit, even after `kill -9` (`--no-boot` to skip)
 - When a pattern fails while playing, its slot goes back to its previous pattern (each slot keeps its last 8) without dropping a cycle. Other slots are untouched.
-- Warnings for likely mistakes: a misspelled control name, a control map passed to `s`/`n`/`note`, and a non-number given to `fast`, `slow`, `hurry` or `ply`.
+- Checks for likely mistakes. A control map passed to `s`/`n`/`note`, or a non-number given to `fast`, `slow`, `hurry` or `ply`, is rejected, so the previous pattern keeps playing. A misspelled control name gets a "did you mean" warning.
 - Test suite, largely ported from Strudel's.
 
 ### Changed

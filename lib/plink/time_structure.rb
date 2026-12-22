@@ -50,13 +50,12 @@ module Plink
 
   register(%i[focus_span focusSpan]) { |span, pat| pat._focus(span.begin, span.end) }
 
-  # A number from a function argument; warns and gives 0 (silence) for
-  # anything else, e.g. fast("x").
+  # A number from a function argument. Anything else, e.g. fast("x"),
+  # raises, so d1 keeps the slot's working pattern.
   def self.factor(x, fn)
     return R.to_r(x) if x.is_a?(Numeric) || (x.is_a?(String) && x.match?(%r{\A\s*-?\d+(\.\d+)?(/\d+)?\s*\z}))
 
-    Plink.warn_once([:factor, fn, x], "#{fn}(#{x.inspect}): expected a number, so the pattern is silent")
-    0r
+    raise ArgumentError, "#{fn}(#{x.inspect}): expected a number"
   end
 
   register(:fast, preserve_steps: true) do |factor, pat|
