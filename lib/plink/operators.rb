@@ -133,8 +133,12 @@ module Plink
 
       Operators::ALIGNMENTS.each do |how, align|
         define_method(:"#{op}_#{how}") do |other|
-          r = align.call(self, other, ->(a) { ->(b) { Operators.compose(a, b, fn) } })
-          op == :keepif ? r.remove_nils : r
+          # keepif only filters: it never merges b's value into a (Strudel does the same).
+          if op == :keepif
+            align.call(self, other, ->(a) { ->(b) { fn.call(a, b) } }).remove_nils
+          else
+            align.call(self, other, ->(a) { ->(b) { Operators.compose(a, b, fn) } })
+          end
         end
       end
 
