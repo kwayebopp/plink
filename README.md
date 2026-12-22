@@ -228,6 +228,8 @@ bundle exec rubocop
 
 Most of the test suite is ported from Strudel's own tests (`packages/pattern`, `packages/mini`), so behaviour is checked against Strudel's expected output.
 
+See [ROADMAP.md](ROADMAP.md) for ideas being considered, such as Sonic Pi-style live blocks, MIDI output and Ableton Link.
+
 ## AI use
 
 Plink is a port of TidalCycles and Strudel, and its license follows theirs. Unlike them, it was written with substantial help from an AI coding assistant (Claude, by Anthropic), working under its author's direction. The assistant generated most of the code, tests and documentation. The author made the design decisions, chose what to build, and tested it with real SuperCollider. Many of the tests are ported from Strudel's own test suite, but read the code before relying on it. Versions up to 0.1.0 (as Cyclone) were written by hand; the rewrite since then was not.
