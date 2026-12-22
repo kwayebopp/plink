@@ -197,6 +197,7 @@ Patterns are immutable functions of time; querying is pure. `Plink::Scheduler` a
 - **"late" in `$TMPDIR/plink-superdirt.log`:** SuperCollider got the event after its play time.
   - A few small ones: raise `--latency` (to 0.3, say).
   - Bursts of up to several seconds: SuperCollider itself is stalling, usually because the machine is short of memory or CPU. Samples paged out to swap are slow to read back. Quit large apps, or load fewer sample folders in `startup.scd`.
+  - Plink stalling, after laptop sleep for example, doesn't cause a burst: it logs `clock fell behind by N s; skipped the missed events` and carries on from the current time.
 - **"Buffer UGen: no buffer data":** a sample was played before it had loaded. Plink waits for loading to finish on its own, so this only happens with a SuperDirt you started yourself. Add `s.sync;` after `loadSoundFiles` in `startup.scd`.
 - **Slow boot:** loading samples takes most of the time. On macOS, Spotlight indexing the sample folders while you play adds load. A folder whose name ends in `.noindex` is skipped by Spotlight, and a symlink at the old path keeps SuperDirt working.
 

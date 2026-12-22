@@ -68,6 +68,37 @@ class SchedulerTest < Minitest::Test
     assert_equal [[Rational(1, 4), :d1]], @events.map { [it.delta.rationalize(0.0001), it.id] }.uniq
   end
 
+  def test_stall_skips_missed_events_instead_of_sending_a_late_burst
+    @sched.latency = 0.2
+    @sched.set(:d1, s("hh*8"))
+    log = capture_log do
+      @sched.tick(0.0)
+      run_for(1.0)
+      sent = @events.size
+      @clock.t += 1.5 # stall
+      @sched.tick(@clock.t)
+      run_for(1.0)
+      wall = ::Time.now.to_f - @clock.now
+      after = @events[sent..]
+      assert(after.all? { it.time >= @clock.time_at(it.cycle) + wall + 0.2 - 1e-6 })
+      assert(after.none? { it.cycle < 2.5 }, "nothing from the stalled span")
+      assert_operator after.size, :>=, 7
+    end
+    assert_equal ["clock fell behind by 1.5 s; skipped the missed events"], log
+  end
+
+  def test_small_lag_is_not_skipped
+    @sched.latency = 0.2
+    @sched.set(:d1, s("hh*8"))
+    log = capture_log do
+      @sched.tick(0.0)
+      @clock.t += 0.15
+      @sched.tick(@clock.t)
+    end
+    assert_empty log
+    assert_equal [0.0, 0.125], @events.map(&:cycle)
+  end
+
   def test_cps_changes_keep_position
     @sched.set(:d1, s("bd"))
     @sched.tick(0.0)

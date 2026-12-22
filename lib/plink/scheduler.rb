@@ -138,7 +138,7 @@ module Plink
     # +now+ is monotonic time.
     def tick(now = @clock.now)
       to = @clock.cycle_at(now + @lookahead)
-      from = @last_cycle || @clock.cycle_at(now)
+      from = skip_if_behind(@last_cycle, now) || @clock.cycle_at(now)
       @last_cycle = to
       return if to <= from
 
@@ -187,6 +187,19 @@ module Plink
       return [].tap { Plink.logger.error("#{id} stopped: #{what}") } unless fell_back
 
       retry
+    end
+
+    # After a stall (laptop sleep, a slow pattern, GC) the span since the
+    # last tick would all be sent at once, timestamped in the past, and
+    # SuperDirt would play it as one late burst. Past this much lag, skip it.
+    def skip_if_behind(from, now)
+      return from if from.nil?
+
+      lag = now - @clock.time_at(from)
+      return from if lag <= [@latency, 2 * @interval].max
+
+      Plink.logger.warn(format("clock fell behind by %.1f s; skipped the missed events", lag))
+      nil
     end
 
     # Fails fast, at eval time, so the slot's old pattern keeps playing.
