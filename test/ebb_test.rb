@@ -62,7 +62,7 @@ class EbbClientTest < Minitest::Test
     @server = TCPServer.new("127.0.0.1", 0)
     @got = Queue.new
     @replies = { "unhush" => { "error" => "nothing to unhush" }, "slots" => { "slots" => ["d1"] },
-                 "ping" => { "version" => "0.1.0" } }
+                 "ping" => { "version" => "0.1.0", "cps" => 0.5625 } }
     @thread = Thread.new do
       @client = @server.accept
       @client.each_line do |line|
@@ -100,6 +100,12 @@ class EbbClientTest < Minitest::Test
     @ebb.cps = 0.6
     assert_equal([["hush", nil], ["unhush", nil], %w[mute d1], ["solo", %w[d1 d2]], ["solo", []], ["setcps", 0.6]],
                  requests.map { [it["op"], it["slot"] || it["slots"] || it["value"]] })
+  end
+
+  def test_tempo_from_ping
+    assert_nil @ebb.cps
+    @ebb.ping
+    assert_in_delta 0.5625, @ebb.cps
   end
 
   def test_error_reply_raises

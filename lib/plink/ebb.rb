@@ -71,7 +71,12 @@ module Plink
       @lock.synchronize { @waiting.delete(id) } if id
     end
 
-    def ping = request("ping")["version"]
+    def ping
+      reply = request("ping")
+      @cps = reply["cps"] if reply["cps"] # older Ebbs don't say
+      reply["version"]
+    end
+
     def query(pat, from = 0, to = from + 1) = request("query", pattern: Plink.reify(pat).to_tree, from:, to:)["events"]
     def close = @sock.close
 
@@ -127,7 +132,9 @@ module Plink
 
     # Ebb's slots, with the patterns this client played in them.
     def slots
-      request("slots")["slots"].to_h { |name| [name.to_sym, @played[name.to_sym] || Slot.new(nil)] }
+      reply = request("slots")
+      @cps = reply["cps"] if reply["cps"]
+      reply["slots"].to_h { |name| [name.to_sym, @played[name.to_sym] || Slot.new(nil)] }
     end
 
     # Ebb's clock runs on its own.
