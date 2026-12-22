@@ -18,6 +18,9 @@
 
 RubyVM::YJIT.enable if defined?(RubyVM::YJIT) && !RubyVM::YJIT.enabled?
 
+# An editor may start plink without a locale, which would make files ASCII.
+Encoding.default_external = Encoding::UTF_8 if Encoding.default_external == Encoding::US_ASCII
+
 $stdout.sync = true
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 require "optparse"
@@ -29,6 +32,7 @@ opts = { host: "127.0.0.1", port: 57_120, cps: 0.5, watch: false, repl: nil, boo
 # --ebb and --listen may be followed by a value or by a file to play:
 # "--listen 6016" is "--listen=6016", but "--listen set.rb" isn't.
 args = ARGV.dup
+ARGV.clear # or IRB would try to parse them too
 %w[--ebb --listen].each do |name|
   i = args.index(name) or next
   value = args[i + 1]

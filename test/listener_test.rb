@@ -93,6 +93,12 @@ class ListenerTest < Minitest::Test
     assert_equal %W[6\n nil], run_code("puts listener_test_x + 1", sock:).values_at("output", "value")
   end
 
+  def test_accented_text
+    sock = client
+    assert_equal ["é".inspect, "é\n"], run_code('puts "é"; "é"', sock:).values_at("value", "output")
+    assert_equal "d1: RuntimeError: é", run_code('d1 s("bd").fmap { raise "é" }', sock:)["error"]
+  end
+
   def test_exit_and_endless_code_dont_stop_plink
     sock = client
     assert_match(/exit doesn't quit/, run_code("exit", sock:)["error"])
