@@ -74,10 +74,19 @@ module Plink
       case r.first
       when :hole then HOLE
       when :tree then r[1]
-      when :call then [name(r[1]), *r[2].map { of(it) }, of(r[3])]
+      when :call then [name(r[1]), *call_args(r[1], r[2]), of(r[3])]
       when :ctor then [name(r[1]), *r[2].map { of(it) }]
       when :infix then [r[1], of(r[2]), of(r[3])]
       when :ctrl then ctrl_tree(r[1])
+      end
+    end
+
+    # Arguments that Ebb takes as plain lists or objects rather than patterns.
+    def call_args(fname, args)
+      case fname
+      when :bjork then [of(nested(Array(args.first)))]
+      when :inhabit then [args.first.to_h { |k, v| [k.to_s, of(v)] }]
+      else args.map { of(it) }
       end
     end
 
@@ -106,6 +115,9 @@ module Plink
 
       ["fastcat", { "list" => items.map { of(it) } }]
     end
+
+    # wchoose pairs and the like: inner arrays stay lists.
+    def nested(x) = x.is_a?(Array) ? List.new(x.map { nested(it) }) : x
 
     def control_map(hash)
       hash.to_h do |k, v|
@@ -136,7 +148,8 @@ module Plink
   module TreeRecording
     # Ebb's names for Plink's constructors.
     CTORS = { stack: :stack, slowcat: :cat, fastcat: :fastcat, choose_cycles: :choose_cycles }.freeze
-    SIGNALS = %i[sine cosine saw isaw tri square rand].freeze
+    SIGNALS = %i[sine cosine saw isaw tri square rand sine2 cosine2 saw2 isaw2 tri2 square2 rand2
+                 isquare itri perlin brand].freeze
 
     # Plink-level constructors: strings, numbers, lists, signals, ctrl.
     module PlinkMethods
@@ -154,7 +167,10 @@ module Plink
         define_method(meth) { |*pats| Tree.mark(super(*pats), [:ctor, ebb, [Tree::List.new(pats)]]) }
       end
       SIGNALS.each { |sig| define_method(sig) { Tree.mark(super(), [:ctor, sig, []]) } }
-      %i[irand run].each { |sig| define_method(sig) { |n| Tree.mark(super(n), [:ctor, sig, [n]]) } }
+      %i[irand run randrun brand_by].each { |sig| define_method(sig) { |n| Tree.mark(super(n), [:ctor, sig, [n]]) } }
+      %i[choose wchoose wchoose_cycles].each do |meth|
+        define_method(meth) { |*xs| Tree.mark(super(*xs), [:ctor, meth, [Tree::List.new(xs.map { Tree.nested(it) })]]) }
+      end
 
       def pure(value) = Tree.mark(super, [:ctor, :pure, [value]])
       def silence = Tree.mark(super, [:tree, nil])
@@ -170,6 +186,11 @@ module Plink
     module PatternMethods
       { :+ => "+", :- => "-", :* => "*", :>> => "#" }.each do |op, ebb|
         define_method(op) { |other| Tree.mark(super(other), [:infix, ebb, self, other]) }
+      end
+
+      # Operators Ebb has as functions rather than infix.
+      { :/ => :div, :% => :mod, :** => :pow }.each do |op, fn|
+        define_method(op) { |other| Tree.mark(super(other), [:call, fn, [other], self]) }
       end
 
       # pat.add(3), pat.set(gain: 0.5) ...

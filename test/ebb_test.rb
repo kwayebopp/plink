@@ -33,6 +33,15 @@ class TreeTest < Minitest::Test
     assert_equal ["#", %w[s bd], ["gain", 0.5]], tree(ctrl(s: "bd", gain: 0.5))
   end
 
+  def test_lists_signals_and_operators
+    assert_equal ["bjork", { "list" => [3, 8] }, %w[s bd]], tree(s("bd").bjork([3, 8]))
+    assert_equal ["wchoose", { "list" => [{ "list" => ["a", 3] }, { "list" => ["b", 1] }] }],
+                 tree(wchoose(["a", 3], ["b", 1]))
+    assert_equal ["inhabit", { "a" => %w[s bd] }, "a a"], tree(Plink.reify("a a").inhabit(a: s("bd")))
+    assert_equal ["gain", ["perlin"], %w[s hh]], tree(s("hh").gain(perlin))
+    assert_equal ["mod", 4, ["n", "0 5"]], tree(n("0 5") % 4)
+  end
+
   def test_unsendable
     assert_raises(Plink::Tree::Unsendable) { s("bd").fmap { it }.to_tree }
     err = assert_raises(Plink::Tree::Unsendable) { s("bd").every(2) { it.fast(2).rev }.to_tree }
