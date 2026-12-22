@@ -57,7 +57,9 @@ module Cyclone
 
       def eof? = @pos >= @src.length
       def peek(n = 1) = @src[@pos, n]
-      def error(msg) = raise(ParseError.new(msg, @src, @pos))
+      # Parse errors carry no backtrace: the caret in the message is what matters
+      # when live coding, and the REPL prints just the message.
+      def error(msg) = raise(ParseError.new(msg, @src, @pos).tap { it.set_backtrace(["(pattern)"]) })
 
       def ws
         @pos += 1 while !eof? && @src[@pos].match?(/[ \n\r\t\u00A0]/)

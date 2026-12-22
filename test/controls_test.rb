@@ -11,7 +11,7 @@ class ControlsTest < Minitest::Test
   def test_chained_controls_take_structure_from_the_left
     pat = s("bd*4").n("0 .. 3").room(0.3)
     assert_equal([0, 1, 2, 3], first_values(pat).map { it[:n] })
-    assert(first_values(pat).all? { it[:room] == 0.3 && it[:s] == "bd" })
+    assert_equal [[0.3, "bd"]], first_values(pat).map { it.values_at(:room, :s) }.uniq
   end
 
   def test_aliases

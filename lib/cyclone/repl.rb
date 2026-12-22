@@ -1,0 +1,142 @@
+# frozen_string_literal: true
+
+# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
+# and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
+#
+# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# GNU Affero General Public License as published by the Free Software Foundation, either
+# version 3 of the License, or (at your option) any later version. See LICENSE.
+
+require "cyclone"
+
+module Cyclone
+  # Live-coding commands. `Cyclone::REPL.install` extends the top-level
+  # object (IRB's `main`) with these and the pattern DSL, without touching
+  # Object or Kernel.
+  #
+  #   d1 s "bd*2 [sn cp]"
+  #   d2 s: "hh*8", gain: "0.8 1"
+  #   d1 "bd sn".fast(2).s
+  #   hush
+  module REPL
+    class << self
+      attr_writer :scheduler
+
+      def scheduler
+        @scheduler ||= Scheduler.new(outputs: [SuperDirt.new])
+      end
+
+      # Sets up +target+ (default: the top-level object) for live coding.
+      def install(target = TOPLEVEL_BINDING.receiver, strings: true)
+        target.extend(Commands, DSL) # Commands win (cps, once...)
+        StringPatterns.install if strings
+        target
+      end
+    end
+
+    # Pattern methods on String, for "bd sn".fast(2).s — only names String
+    # doesn't already have, so existing String behaviour is unchanged.
+    module StringPatterns
+      def ~@ = Cyclone.reify(self)
+      def pat = Cyclone.reify(self)
+
+      def self.install
+        return if String.include?(self)
+
+        names = Cyclone.registry.flat_map { |k, v| [k, *v[:aliases]] } + Controls.all.keys +
+                Operators::OPS.keys + %i[struct mask every jux superimpose layer stack seq cat]
+        names.uniq.each do |name|
+          next if String.method_defined?(name) || String.private_method_defined?(name) || method_defined?(name)
+
+          define_method(name) { |*args, &blk| Cyclone.reify(self).public_send(name, *args, &blk) }
+        end
+        String.include(self)
+      end
+    end
+
+    module Commands
+      # d1 .. d16: set (or with no argument, get) a pattern slot.
+      (1..16).each do |i|
+        define_method(:"d#{i}") { |pat = nil, **kw, &blk| d(:"d#{i}", pat, **kw, &blk) }
+      end
+
+      # d(:name, pattern): any slot name.
+      def d(id, pat = nil, **kw, &blk)
+        pat = blk.call if blk
+        pat = Cyclone.ctrl(kw) if pat.nil? && !kw.empty?
+        return REPL.scheduler.slots[id]&.pattern if pat.nil?
+
+        REPL.scheduler.set(id, pat)
+        REPL.scheduler.start
+        Played.new(id, pat)
+      rescue StandardError => e
+        REPL.report(e, id)
+      end
+
+      def hush
+        REPL.scheduler.hush
+        :hushed
+      end
+
+      def mute(*ids) = REPL.scheduler.mute(*ids) && ids
+      def unmute(*ids) = REPL.scheduler.unmute(*ids) && ids
+      def solo(*ids) = REPL.scheduler.solo(*ids) && ids
+      def unsolo(*ids) = REPL.scheduler.unsolo(*ids) && ids
+      def silence_slot(id) = REPL.scheduler.remove(id)
+
+      # cps(0.6) sets, cps gets. bpm assumes 4 beats per cycle.
+      def cps(value = nil)
+        REPL.scheduler.cps = value if value
+        REPL.scheduler.cps
+      end
+
+      def bpm(value = nil, beats: 4)
+        cps(value && (value / 60.0 / beats)) * 60 * beats
+      end
+      alias setcps cps
+      alias setbpm bpm
+
+      # Plays the first cycle of +pat+ once, starting now.
+      def once(pat = nil, **kw)
+        pat = Cyclone.ctrl(kw) if pat.nil?
+        pat = Cyclone.reify(pat)
+        sched = REPL.scheduler
+        now = sched.clock.cycle.ceil
+        id = :"once_#{now}"
+        sched.set(id, pat._late(now).filter_haps { it.whole.begin >= now && it.whole.begin < now + 1 })
+        sched.start
+        Thread.new do
+          sleep((2.0 / sched.cps) + 0.5)
+          sched.remove(id)
+        end
+        :once
+      end
+
+      def start = REPL.scheduler.start && :started
+      def stop = REPL.scheduler.stop && :stopped
+      def slots = REPL.scheduler.slots.keys
+
+      # Registers a pattern function: fn(:wob) { |p| p.lpf(sine.range(300, 3000)) }
+      def fn(name, **, &) = Cyclone.register(name, **, &)
+
+      # Pretty-print the first +cycles+ cycles of a pattern.
+      def show(pat, cycles = 1)
+        Cyclone.reify(pat).sort_haps_by_part.first_n_cycles(cycles).each { puts it }
+        nil
+      end
+    end
+
+    # Return value of d1 etc.: shows the pattern compactly in IRB.
+    Played = Struct.new(:id, :pattern) do
+      def inspect = "#{id} ▶ #{pattern.inspect}"
+    end
+
+    def self.report(err, id = nil)
+      where = id ? "#{id}: " : ""
+      msg = err.is_a?(Mini::ParseError) ? err.message : "#{err.class}: #{err.message}"
+      warn "\e[31m#{where}#{msg}\e[0m#{"\n(previous pattern kept playing)" if id && scheduler.slots[id]}"
+      nil
+    end
+  end
+end

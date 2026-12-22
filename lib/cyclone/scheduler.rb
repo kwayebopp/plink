@@ -1,0 +1,169 @@
+# frozen_string_literal: true
+
+# This file is part of Cyclone, a Ruby port of the Strudel / TidalCycles pattern language.
+# Ported from Strudel <https://codeberg.org/uzu/strudel> (packages/pattern), (C) Strudel contributors,
+# and TidalCycles <https://codeberg.org/uzu/tidal>, (C) Tidal contributors.
+#
+# Cyclone is free software: you can redistribute it and/or modify it under the terms of the
+# GNU Affero General Public License as published by the Free Software Foundation, either
+# version 3 of the License, or (at your option) any later version. See LICENSE.
+
+module Cyclone
+  # A native clock: maps cycles to monotonic time at a given cps.
+  # Anything responding to #now, #cycle_at, #time_at and #cps= can replace it
+  # (e.g. an Ableton Link clock).
+  class Clock
+    attr_reader :cps
+
+    def initialize(cps: 0.5)
+      @cps = cps.to_f
+      @origin_time = now
+      @origin_cycle = 0.0
+    end
+
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    def cycle_at(t) = @origin_cycle + ((t - @origin_time) * @cps)
+    def time_at(cycle) = @origin_time + ((cycle - @origin_cycle) / @cps)
+    def cycle = cycle_at(now)
+
+    # Changes tempo without jumping the cycle position.
+    def cps=(value)
+      t = now
+      @origin_cycle = cycle_at(t)
+      @origin_time = t
+      @cps = value.to_f
+    end
+
+    def reset_cycles(to = 0)
+      @origin_time = now
+      @origin_cycle = to.to_f
+    end
+  end
+
+  # Queries the playing patterns ahead of time and hands each onset to an
+  # output (e.g. SuperDirt), with its exact (wall clock) time.
+  class Scheduler
+    Slot = Struct.new(:pattern, :good, :muted, :error)
+
+    attr_reader :clock, :slots, :outputs
+    attr_accessor :interval, :lookahead, :latency
+
+    def initialize(clock: Clock.new, interval: 0.05, lookahead: 0.1, latency: 0.1, outputs: [])
+      @clock = clock
+      @interval = interval
+      @lookahead = lookahead
+      @latency = latency
+      @outputs = outputs
+      @slots = {}
+      @lock = Mutex.new
+      @thread = nil
+      @last_cycle = nil
+      @solo = []
+    end
+
+    def cps = @clock.cps
+
+    def cps=(value)
+      @lock.synchronize { @clock.cps = value }
+    end
+
+    # Sets the pattern for slot +id+. Returns the pattern. Raises if the
+    # pattern fails when queried, so the old one keeps playing.
+    def set(id, pattern)
+      pattern = Cyclone.reify(pattern)
+      pattern.query_span(0, 1, propagate_exceptions: true) # fail fast, at eval time
+      @lock.synchronize do
+        slot = (@slots[id] ||= Slot.new)
+        slot.pattern = pattern
+        slot.good = pattern
+        slot.error = nil
+      end
+      pattern
+    end
+
+    def remove(id) = @lock.synchronize { @slots.delete(id) }
+    def hush = @lock.synchronize { @slots.clear && @solo.clear }
+    def mute(*ids) = @lock.synchronize { ids.each { @slots[it]&.muted = true } }
+    def unmute(*ids) = @lock.synchronize { ids.each { @slots[it]&.muted = false } }
+    def solo(*ids) = @lock.synchronize { @solo |= ids }
+    def unsolo(*ids) = @lock.synchronize { ids.empty? ? @solo.clear : @solo -= ids }
+
+    def playing? = !@thread.nil?
+
+    def start
+      return self if @thread
+
+      @last_cycle = nil
+      @thread = Thread.new do
+        Thread.current.name = "cyclone-scheduler"
+        loop do
+          started = @clock.now
+          begin
+            tick(started)
+          rescue StandardError => e
+            Cyclone.log_error(e, "scheduler")
+          end
+          sleep([@interval - (@clock.now - started), 0.001].max)
+        end
+      end
+      self
+    end
+
+    def stop
+      @thread&.kill
+      @thread = nil
+      self
+    end
+
+    # One scheduling step: queries [last, now + lookahead) and sends events.
+    # +now+ is monotonic time.
+    def tick(now = @clock.now)
+      to = @clock.cycle_at(now + @lookahead)
+      from = @last_cycle || @clock.cycle_at(now)
+      @last_cycle = to
+      return if to <= from
+
+      wall_offset = ::Time.now.to_f - @clock.now
+      active = @lock.synchronize { @slots.select { |id, s| !s.muted && (@solo.empty? || @solo.include?(id)) } }
+      active.each do |id, slot|
+        haps = query_slot(id, slot, from, to)
+        haps.each do |hap|
+          next unless hap.onset?
+
+          onset = hap.whole.begin
+          event = Event.new(
+            id: id, hap: hap, cycle: onset.to_f, cps: @clock.cps,
+            delta: (hap.duration / @clock.cps).to_f,
+            time: @clock.time_at(onset.to_f) + wall_offset + @latency
+          )
+          @outputs.each { it.call(event) }
+        end
+      end
+    end
+
+    Event = Struct.new(:id, :hap, :cycle, :cps, :delta, :time, keyword_init: true) do # rubocop:disable Lint/StructNewOverride
+      def value = hap.value
+    end
+
+    private
+
+    def query_slot(id, slot, from, to)
+      slot.pattern.query_span(rational(from), rational(to), propagate_exceptions: true)
+    rescue StandardError => e
+      unless slot.error
+        Cyclone.log_error(e, id)
+        slot.error = e
+      end
+      if slot.pattern.equal?(slot.good)
+        []
+      else
+        slot.pattern = slot.good
+        retry
+      end
+    end
+
+    # Floats to exact rationals, snapped to a fine grid so spans join exactly.
+    def rational(x) = Rational((x * 1_000_000).round, 1_000_000)
+  end
+end
