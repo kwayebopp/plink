@@ -38,7 +38,11 @@ exe/plink --watch song.rb     # evaluate song.rb on every save; live-code from a
 exe/plink --cps 0.6 --port 57120 --host 127.0.0.1
 exe/plink --latency 0.3       # send events further ahead if SuperCollider prints "late"
 exe/plink --no-boot           # don't start SuperCollider; use a SuperDirt you run yourself
+exe/plink --watch --no-repl song.rb   # no REPL: just play the file, Ctrl-C to stop
+exe/plink --boot-timeout 180  # wait longer for SuperDirt (large sample libraries)
 ```
+
+`exe/plink --help` lists every option.
 
 On start, `exe/plink` checks for SuperDirt on the port (it sends `/dirt/hello`):
 
@@ -171,6 +175,15 @@ Patterns are immutable functions of time; querying is pure. `Plink::Scheduler` a
 - Truthiness follows Tidal: `0`, `false` and `nil` count as false in `struct`, `mask`, `when` and friends.
 - There is no Ableton Link yet; the clock is a native monotonic clock.
 - Random numbers match Strudel's default ("legacy") generator, so `rand`, `?` and `|` give the same results as Strudel.
+
+## Troubleshooting
+
+- **No sound:** check that nothing else holds port 57120. Plink names the program if something does; a leftover `scsynth` is the usual one. Quit it and start Plink again. SuperCollider plays through your Mac's default output unless your `startup.scd` names a device (`s.options.outDevice`).
+- **"late" in `$TMPDIR/plink-superdirt.log`:** SuperCollider got the event after its play time.
+  - A few small ones: raise `--latency` (to 0.3, say).
+  - Bursts of up to several seconds: SuperCollider itself is stalling, usually because the machine is short of memory or CPU. Samples paged out to swap are slow to read back. Quit large apps, or load fewer sample folders in `startup.scd`.
+- **"Buffer UGen: no buffer data":** a sample was played before it had loaded. Plink waits for loading to finish on its own, so this only happens with a SuperDirt you started yourself. Add `s.sync;` after `loadSoundFiles` in `startup.scd`.
+- **Slow boot:** loading samples takes most of the time. On macOS, Spotlight indexing the sample folders while you play adds load. A folder whose name ends in `.noindex` is skipped by Spotlight, and a symlink at the old path keeps SuperDirt working.
 
 ## Development
 
