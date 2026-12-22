@@ -26,6 +26,8 @@ module Plink
 
     # A list sent as-is ({"list": [...]}), such as stack's patterns.
     List = Data.define(:items)
+    # A string sent as-is ({"str": ...}) rather than as mini-notation.
+    Str = Data.define(:value)
 
     # Stands for the pattern a block is applied to while it is probed.
     HOLE = Object.new.freeze
@@ -53,6 +55,7 @@ module Plink
       when Float then x.finite? ? x : unsendable("#{x} isn't a number Ebb can take")
       when Rational then x.denominator == 1 ? x.to_i : { "frac" => [x.numerator, x.denominator] }
       when Symbol then x.to_s
+      when Str then { "str" => x.value }
       when List then { "list" => x.items.map { of(it) } }
       when Array, Range then array(x.to_a)
       when Hash then control_map(x)
@@ -172,7 +175,8 @@ module Plink
         define_method(meth) { |*xs| Tree.mark(super(*xs), [:ctor, meth, [Tree::List.new(xs.map { Tree.nested(it) })]]) }
       end
 
-      def pure(value) = Tree.mark(super, [:ctor, :pure, [value]])
+      # A string given to pure is a plain value, not mini-notation.
+      def pure(value) = Tree.mark(super, [:ctor, :pure, [value.is_a?(String) ? Tree::Str.new(value) : value]])
       def silence = Tree.mark(super, [:tree, nil])
       def ctrl(hash = nil, **kw) = Tree.mark(super, [:ctrl, (hash || {}).merge(kw)])
     end

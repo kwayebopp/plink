@@ -40,6 +40,7 @@ class TreeTest < Minitest::Test
     assert_equal ["inhabit", { "a" => %w[s bd] }, "a a"], tree(Plink.reify("a a").inhabit(a: s("bd")))
     assert_equal ["gain", ["perlin"], %w[s hh]], tree(s("hh").gain(perlin))
     assert_equal ["mod", 4, ["n", "0 5"]], tree(n("0 5") % 4)
+    assert_equal ["pure", { "str" => "up&down" }], tree(pure("up&down"))
   end
 
   def test_unsendable

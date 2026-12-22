@@ -102,4 +102,19 @@ class ExtrasTest < Minitest::Test
     assert_same_first(s("x").some_cycles { it.fast(2) }, s("x").somecycles { it.fast(2) })
     assert_same_first randcat("a", "b")._late(1), cycle_choose("a", "b")._late(1)
   end
+
+  def notes(pat) = onsets(pat).map { [it[0], it[1][:n]] }
+
+  def test_arp_modes
+    assert_equal [[0, 0], [1 / 3r, 4], [2 / 3r, 7]], notes(n("c'maj").arp("up"))
+    assert_equal [[0, 7], [1 / 3r, 4], [2 / 3r, 0]], notes(n("c'maj").arp("down"))
+    assert_equal [[0, 0], [1 / 4r, 11], [1 / 2r, 4], [3 / 4r, 7]], notes(n("c'maj7").arp("converge"))
+    assert_equal [[0, 0], [1 / 8r, 4], [1 / 4r, 7], [3 / 8r, 4]], notes(n("c'maj e'min").arp("updown")).first(4)
+    assert_equal [[0, 0], [1 / 4r, 7], [1 / 2r, 4], [3 / 4r, 7]], notes(n("c'maj").arp("pinkyup"))
+  end
+
+  def test_arp_indices
+    assert_equal [[0, 0], [1 / 2r, 7]], notes(n("c'maj").arp("0 2"))
+    assert_equal [[0, 0], [1 / 4r, 4], [1 / 2r, 0], [3 / 4r, 4]], notes(n("c'maj").arp("[0 1]*2"))
+  end
 end

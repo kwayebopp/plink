@@ -267,8 +267,57 @@ module Plink
        .with_hap { |h| Hap.new(h.whole, h.part, h.value.value, h.combine_context(h.value)) }
   end
 
-  register(:arp, patternify: false) do |indices, pat|
-    pat.arp_with(->(haps) { indices.fmap { |i| haps[i.to_i % haps.size] } })
+  # Tidal's arpeggio modes, from Sound.Tidal.UI's _arp.
+  ARP_MODES = lambda do
+    converge = lambda { |xs|
+      if xs.empty?
+        []
+      else
+        [xs.first, *(xs.size > 1 ? [xs.last, *converge.call(xs[1..-2])] : [])]
+      end
+    }
+    pinkyup = ->(xs) { xs[0..-2].flat_map { [it, xs.last] } }
+    thumbup = ->(xs) { xs.drop(1).flat_map { [xs.first, it] } }
+    {
+      "up" => ->(xs) { xs },
+      "down" => lambda(&:reverse),
+      "updown" => ->(xs) { xs[0..-2] + xs.reverse[0..-2] },
+      "downup" => ->(xs) { xs.reverse[0..-2] + xs[0..-2] },
+      "up&down" => ->(xs) { xs + xs.reverse },
+      "down&up" => ->(xs) { xs.reverse + xs },
+      "converge" => converge,
+      "diverge" => ->(xs) { converge.call(xs).reverse },
+      "disconverge" => ->(xs) { converge.call(xs) + converge.call(xs).reverse.drop(1) },
+      "pinkyup" => pinkyup,
+      "pinkyupdown" => ->(xs) { pinkyup.call(xs)[0..-2] + pinkyup.call(xs).reverse[0..-2] },
+      "thumbup" => thumbup,
+      "thumbupdown" => ->(xs) { thumbup.call(xs)[0..-2] + thumbup.call(xs).reverse[0..-2] }
+    }.freeze
+  end.call
+
+  # arp("0 2 1") picks each chord's notes by index (Strudel); arp("<up
+  # diverge>") plays them in one of Tidal's orders, spread over the chord.
+  register(:arp, patternify: false) do |modes, pat|
+    pat.arp_with(lambda do |haps|
+      # Each mode event carries its own span, so an index's note lands on it.
+      modes.with_hap { |h| Hap.new(h.whole, h.part, [h.value, h.whole], h.context) }.fmap do |m, mw|
+        if m.is_a?(String) || m.is_a?(Symbol)
+          order = ARP_MODES.fetch(m.to_s) do
+            Plink.warn_once([:arp, m], "arp: unknown mode #{m.inspect}, playing \"up\"")
+            ARP_MODES["up"]
+          end
+          notes = order.call(haps)
+          span = haps.first.whole
+        else
+          notes = [haps[m.to_i % haps.size]]
+          span = mw
+        end
+        next Plink.silence if notes.empty? || span.nil?
+
+        b = span.begin - span.begin.floor
+        Plink.fastcat(*notes.map { Plink.pure(it) })._compress(b, b + (span.end - span.begin))
+      end.inner_join
+    end)
   end
 
   class << self
