@@ -61,24 +61,53 @@ module Plink
       LETTERS.fetch(m[1].downcase) + mods + ((m[3] ? m[3].to_i - 5 : 0) * 12)
     end
 
-    # "c'maj" -> [0, 4, 7]; "e'min7'ii" (inversions) unsupported -> nil when not a chord.
+    # Semitones above the root => chord degree, for 'noN. (In dim7, 9 is the 7th.)
+    DEGREES = {
+      0 => 1, 2 => 2, 3 => 3, 4 => 3, 5 => 4, 6 => 5, 7 => 5, 8 => 5, 9 => 6, 10 => 7, 11 => 7,
+      13 => 9, 14 => 9, 15 => 9, 17 => 11, 18 => 11, 20 => 13, 21 => 13
+    }.freeze
+
+    # "c'maj" -> [0, 4, 7]; nil when not a chord. Modifiers apply left to right:
+    # 'i 'ii (inversions), 'o (open), '5 (number of notes), 'd2 (the 2nd note
+    # from the top drops an octave) and 'no5 (leaves out the 5th).
     def chord(x)
       return nil unless x.is_a?(String) && x.include?("'")
 
       root, name, *mods = x.split("'")
-      notes = chord_table[name.to_sym] or return nil
+      offsets = chord_table[name.to_sym] or return nil
       r = note_num(root)
       r = 0 unless r.is_a?(Numeric)
-      notes = notes.map { it + r }
-      mods.each do |mod|
-        case mod
-        when /\Ai+\z/ then mod.size.times { notes = notes.drop(1) + [notes.first + 12] }
-        when /\Ao\z/ then notes = [notes.first - 12, *notes.drop(1)] if notes.size > 2
-        when /\A(\d+)\z/ then notes = (0...mod.to_i).map { |i| notes[i % notes.size] + (12 * (i / notes.size)) }
-        end
-      end
-      notes
+      degrees = offsets.equal?(CHORDS[:diminished7]) ? DEGREES.merge(9 => 7) : DEGREES
+      # Notes carry their degree along, so 'no1 finds the root wherever it went.
+      notes = offsets.map { [it + r, degrees[it]] }
+      mods.reduce(notes) { |ns, mod| modify_chord(ns, mod) }.map(&:first)
     end
+
+    def modify_chord(notes, mod)
+      case mod
+      when /\Ai+\z/ then mod.size.times.reduce(notes) { |ns, _| ns.drop(1) + [shift(ns.first, 12)] }
+      when /\Ao\z/ then notes.size > 2 ? [shift(notes.first, -12), *notes.drop(1)] : notes
+      when /\A\d+\z/ then (0...mod.to_i).map { |i| shift(notes[i % notes.size], 12 * (i / notes.size)) }
+      when /\Ad\d+\z/ then drop_voice(notes, mod[1..].to_i)
+      when /\Ano\d+\z/
+        rest = notes.reject { |_, degree| degree == mod[2..].to_i }
+        rest.empty? ? notes : rest
+      else notes
+      end
+    end
+
+    def drop_voice(notes, voice)
+      return notes unless voice.between?(1, notes.size)
+
+      notes = by_pitch(notes)
+      notes[-voice] = shift(notes[-voice], -12)
+      by_pitch(notes)
+    end
+
+    def shift((pitch, degree), semitones) = [pitch + semitones, degree]
+
+    # Equal pitches keep their order.
+    def by_pitch(notes) = notes.each_with_index.sort_by { |(pitch, _), i| [pitch, i] }.map(&:first)
   end
 
   # Expands chord names to stacked notes and note names to numbers.

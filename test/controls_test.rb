@@ -43,6 +43,29 @@ class ControlsTest < Minitest::Test
     assert_equal [0, 4, 7, 12, 16], Plink::Tonal.chord("c'maj'5")
   end
 
+  def test_chords_drop_a_voice
+    {
+      "f4'm9'd2" => [-9, -7, -4, 0, 7], "ef4'13'no1'no5'no11'd1" => [-5, 0, 1, 5],
+      "c'maj'd1" => [-5, 0, 4], "c'm69'd1" => [0, 2, 3, 7, 9],
+      "c'maj'i'd1" => [0, 4, 7], "c'maj'd0" => [0, 4, 7], "c'maj'd4" => [0, 4, 7]
+    }.each { |name, notes| assert_equal notes, Plink::Tonal.chord(name), name }
+  end
+
+  def test_chords_leave_out_an_interval
+    {
+      "f4'm9'no1" => [-4, 0, 3, 7], "f4'm9'i'no1" => [-4, 0, 3, 7],
+      "c'maj'5'no1" => [4, 7, 16], "c'maj'd1'no5" => [0, 4],
+      "c'dim7'no7" => [0, 3, 6], "c'dim7'no6" => [0, 3, 6, 9], "c'six'no6" => [0, 4, 7],
+      "c'7f5'no5" => [0, 4, 10], "c'7f9'no9" => [0, 4, 7, 10],
+      "c'maj'no7" => [0, 4, 7], "c'one'no1" => [0]
+    }.each { |name, notes| assert_equal notes, Plink::Tonal.chord(name), name }
+  end
+
+  def test_chord_modifiers_in_mini_notation
+    notes = note("ef4'13'no1'no5'no11'd1 f4'm9'd2").first_cycle.map { it.value[:note] }
+    assert_equal [-5, 0, 1, 5, -9, -7, -4, 0, 7], notes
+  end
+
   def test_numbers_transpose_control_maps
     assert_equal [{ n: 12 }, { n: 16 }], first_values(n("0 4") + 12)
     assert_equal [{ s: "x", note: 7 }], first_values(note(0).s("x") + 7)
