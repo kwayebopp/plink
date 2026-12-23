@@ -178,7 +178,7 @@ module Plink
       controls = controls(event)
       { event: "note", slot: Plink.slot_name(event.id), **timing(event),
         s: first(controls[:s])&.to_s&.scrub, n: number(controls[:n]), note: number(controls[:note]),
-        orbit: number(SuperDirt.orbit(event)).to_i }
+        orbit: number(SuperDirt.orbit(event))&.floor || 0 }
     end
 
     # SuperDirt applies nudge and legato itself.

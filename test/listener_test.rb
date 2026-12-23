@@ -236,6 +236,10 @@ class ListenerTest < Minitest::Test
     @sched.slots.clear
     assert_equal 4, notes('d3 s("bd*32").orbit(4)', 1).first["orbit"]
     @sched.slots.clear
+    assert_equal 2, notes('d3 s("bd*32").orbit(2.7)', 1).first["orbit"]
+    @sched.slots.clear
+    assert_equal 0, notes('d3 s("bd*32").orbit("x")', 1).first["orbit"]
+    @sched.slots.clear
     assert_equal 0, notes('d :bass, s("bd*32")', 1).first["orbit"]
   end
 
