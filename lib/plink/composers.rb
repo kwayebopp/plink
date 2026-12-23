@@ -50,9 +50,10 @@ module Plink
 
     # A failed `once` has no slot of its own, so its slot is nil, as in Ebb.
     def notify(event, slot, message)
-      slot = nil if slot.to_s.start_with?("once_")
-      @event_handlers&.each { it.call({ event: event.to_s, slot: slot&.to_s, message: }) }
+      @event_handlers&.each { it.call({ event: event.to_s, slot: slot_name(slot), message: }) }
     end
+
+    def slot_name(id) = (id.to_s unless id.nil? || id.to_s.start_with?("once_"))
 
     # Plays patterns at the same time.
     def stack(*pats)

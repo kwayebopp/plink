@@ -191,7 +191,7 @@ Patterns are immutable functions of time; querying is pure. `Plink::Scheduler` a
 
 ### Sending code from an editor
 
-`plink --listen` runs without the REPL and evaluates code that an editor sends to a local port. Replies carry the result and any errors, and failures on a later cycle are pushed as they happen. It needs a token, which Plink writes to a file only you can read. [docs/listen.md](docs/listen.md) describes the messages.
+`plink --listen` runs without the REPL and evaluates code that an editor sends to a local port. Replies carry the result and any errors, and failures on a later cycle are pushed as they happen. An editor can also ask which words of mini-notation are sounding, to highlight them. It needs a token, which Plink writes to a file only you can read. [docs/listen.md](docs/listen.md) describes the messages.
 
 ### Playing on Ebb
 

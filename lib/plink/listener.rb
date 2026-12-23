@@ -28,6 +28,10 @@ module Plink
     EVAL_TIMEOUT = 10
     # Messages waiting for a client that doesn't read. Past this, new ones are dropped.
     MAX_WAITING = 1000
+    # Highlights and notes are dropped sooner, to leave room for replies and problems.
+    MAX_FEED_WAITING = 500
+    # What a client can ask to be sent, and the method that makes the message.
+    FEEDS = { "highlights" => :highlight, "notes" => :note }.freeze
 
     class Error < StandardError; end
 
@@ -36,8 +40,10 @@ module Plink
     # sends events.
     class Client
       attr_accessor :authed
+      attr_reader :feeds
 
       def initialize(sock)
+        @feeds = []
         @sock = sock
         @queue = Queue.new
         @writer = Thread.new do
@@ -51,8 +57,8 @@ module Plink
         end
       end
 
-      def send(msg)
-        @queue << msg if @queue.size < MAX_WAITING
+      def send(msg, max: MAX_WAITING)
+        @queue << msg if @queue.size < max
       rescue ClosedQueueError
         nil
       end
@@ -105,6 +111,10 @@ module Plink
 
     def start
       @handler = Plink.on_event { |event| broadcast(event) }
+      @announcer = method(:announce)
+      @scheduler = REPL.scheduler
+      # Ebb's client has no outputs: Ebb sends its own.
+      @scheduler.outputs << @announcer if @scheduler.respond_to?(:outputs)
       @thread = Thread.new do
         loop do
           sock = @server.accept
@@ -118,6 +128,7 @@ module Plink
 
     def stop
       Plink.off_event(@handler)
+      @scheduler.outputs.delete(@announcer) if @scheduler.respond_to?(:outputs)
       @server.close
       @thread&.join(1)
       @lock.synchronize { @clients.dup }.each(&:close)
@@ -136,6 +147,58 @@ module Plink
 
     def broadcast(event)
       @lock.synchronize { @clients.select(&:authed) }.each { it.send(event) }
+    end
+
+    # A scheduler output, called ahead of the sound for each event: tells the
+    # clients that asked what is about to sound.
+    def announce(event)
+      clients = @lock.synchronize { @clients.reject { it.feeds.empty? } }
+      return if clients.empty?
+
+      FEEDS.each do |op, build|
+        listening = clients.select { it.feeds.include?(op) }
+        msg = listening.any? && send(build, event)
+        listening.each { it.send(msg, max: MAX_FEED_WAITING) } if msg
+      end
+    end
+
+    # Which words of the source the event comes from.
+    def highlight(event)
+      ranges = event.hap.context[:locations]&.filter_map { it[:at] }&.uniq
+      return if ranges.nil? || ranges.empty?
+
+      { event: "highlight", slot: Plink.slot_name(event.id), ranges:, **timing(event) }
+    end
+
+    # What SuperDirt gets to play. n is the pitch for its synths and the
+    # sample's number otherwise; only the client can tell which is meant.
+    def note(event)
+      return unless event.value.is_a?(Hash) || event.value.is_a?(String)
+
+      controls = controls(event)
+      { event: "note", slot: Plink.slot_name(event.id), **timing(event),
+        s: first(controls[:s])&.to_s&.scrub, n: number(controls[:n]), note: number(controls[:note]) }
+    end
+
+    # SuperDirt applies nudge and legato itself.
+    def timing(event)
+      controls = controls(event)
+      { time: (event.time + (number(controls[:nudge]) || 0)).to_f,
+        dur: (event.delta * (number(controls[:legato]) || 1)).to_f,
+        color: controls[:color]&.to_s&.scrub }
+    end
+
+    def controls(event) = event.value.is_a?(Hash) ? event.value : { s: event.value }
+
+    # Of a list, SuperDirt gets the first.
+    def first(value) = value.is_a?(Array) ? value.first : value
+
+    def number(value)
+      value = first(value)
+      return unless value.is_a?(Integer) || value.is_a?(Float) || value.is_a?(Rational)
+
+      value = value.to_f if value.is_a?(Rational)
+      value if value.finite? # JSON has no NaN or infinity
     end
 
     def serve(sock)
@@ -160,15 +223,24 @@ module Plink
 
       client.authed ||= OpenSSL.secure_compare(req["token"].to_s, @token)
       return failure(req, "wrong or missing token (it is in #{@token_file})") unless client.authed
+      return operate(client, req) if req.key?("op")
       return with_id(req, ok: true, version: VERSION) unless req.key?("eval")
 
       problem = invalid(req)
       return failure(req, problem) if problem
 
       source = req["source"] || "editor"
-      reply(req, source, **evaluate(req["eval"], source, req["line"] || 0))
+      reply(req, source, **evaluate(req["eval"], source, req["line"] || 0, req["gen"]))
     rescue JSON::ParserError, EncodingError
       failure({}, "not valid JSON")
+    end
+
+    def operate(client, req)
+      return failure(req, "unknown op #{req['op'].inspect} (try #{FEEDS.keys.join(', ')})") unless FEEDS.key?(req["op"])
+      return failure(req, "on must be true or false") unless [true, false].include?(req["on"])
+
+      @lock.synchronize { req["on"] ? client.feeds.push(req["op"]).uniq! : client.feeds.delete(req["op"]) }
+      with_id(req, ok: true)
     end
 
     def invalid(req)
@@ -192,12 +264,12 @@ module Plink
 
     # One evaluation at a time. It gets its own thread, so code that never
     # returns can be stopped; the music plays on meanwhile.
-    def evaluate(code, source, first)
+    def evaluate(code, source, first, gen)
       @eval_lock.synchronize do
         run = REPL::Evaluation.new
         value = nil
         output = capture_stdout do
-          worker = Thread.new { value = run_code(run, code, source, first) }
+          worker = Thread.new { value = run_code(run, code, source, first, gen) }
           unless worker.join(@timeout)
             worker.kill
             run.error("still running after #{@timeout} s, so it was stopped")
@@ -207,9 +279,12 @@ module Plink
       end
     end
 
-    def run_code(run, code, source, first)
+    def run_code(run, code, source, first, gen)
       Thread.current.report_on_exception = false
       REPL.record(run) do
+        # Without a gen, an editor couldn't tell which text a highlight means.
+        locals = TOPLEVEL_BINDING.local_variables
+        code = Source.mark(code, source:, gen:, line: first, locals:) unless gen.nil?
         show(TOPLEVEL_BINDING.eval(code, source, first + 1))
       rescue SystemExit
         run.error("exit doesn't quit plink from here; stop the plink process instead")

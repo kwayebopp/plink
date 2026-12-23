@@ -10,7 +10,7 @@ Plink makes a new token each time it starts and writes it to `~/.local/state/pli
 
 ## Messages
 
-[Ebb](https://github.com/kwayebopp/ebb) uses the same evaluation replies and problem messages, so one editor client works with both. This page is the shared description, so change both projects together. How they connect differs: Ebb never runs code sent to its port, and its docs describe how to evaluate there.
+[Ebb](https://github.com/kwayebopp/ebb) uses the same evaluation replies, highlights, notes and problem messages, so one editor client works with both. This page is the shared description, so change both projects together. How they connect differs: Ebb never runs code sent to its port, and its docs describe how to evaluate there.
 
 One JSON object per line, in both directions. A request may carry an `id`, which its reply repeats.
 
@@ -33,7 +33,7 @@ A connection's first request must include `token`; later ones needn't. A wrong o
 | `eval` | the code |
 | `source` | optional: a name for it, such as the file's path |
 | `line` | optional: the 0-based line in `source` where the code starts |
-| `gen` | optional: the evaluation's number, for [highlighting](highlighting.md). For now it is only repeated in the reply |
+| `gen` | optional: the evaluation's number, for [highlights](#highlights). Use a new number for each evaluation |
 
 | reply field | meaning |
 |---|---|
@@ -58,6 +58,55 @@ A rejected pattern is an error even when the slot's old pattern keeps playing. `
 `d1` reports its own errors and the code after it still runs, so there can be several errors, and `slots` can list slots that did play. Any other error ends the evaluation. That includes a mistake in mini-notation, because `s("bd [")` fails before `d1` sees it.
 
 Evaluations run one at a time and share local variables. One that takes longer than 10 seconds is stopped with an error; the reply still lists what it played and printed. `exit` doesn't stop Plink.
+
+### Highlights
+
+An editor can ask to be told which words of mini-notation are sounding:
+
+```json
+{"op": "highlights", "on": true}
+{"ok": true}
+```
+
+`"on": false`, or closing the connection, stops it. From then on, each event that plays sends that connection a message:
+
+```json
+{"event": "highlight", "slot": "d1", "ranges": [["dilla.rb", 3, 6, 6, 8]], "time": 1766431200.25, "dur": 0.5, "color": null}
+```
+
+| field | meaning |
+|---|---|
+| `slot` | the slot, or `null` for `once` |
+| `ranges` | the words the event comes from, each as `[source, gen, line, from, to]`, without duplicates |
+| `time` | when the sound starts, in Unix seconds, latency and `nudge` included. Messages come early (in Plink 0.2 to 0.3 seconds), so wait until then |
+| `dur` | how long the event lasts, in seconds, after `clip` and `legato` |
+| `color` | the event's `color` control, or `null` |
+
+`line`, `from` and `to` are 0-based and count code points, and `to` is the column after the word. `source` and `gen` are those of the request that evaluated the string, so code evaluated without a `gen` sends no highlights. The code must start at the beginning of its `line`.
+
+Words in `"..."`, `'...'` and `%(...)` count, over several lines too. Strings with escapes or interpolation, and strings changed by code, don't. Neither do heredocs in Plink, though Ebb gives positions inside them. An event with no such words sends nothing.
+
+After `hush` or a new pattern, the highlights already sent for the next moment still stand, as do their sounds. A client that reads too slowly loses highlights first; replies and problems have more room in the queue. Ebb also closes a connection that stays blocked for a second, so be ready to reconnect. Plink playing on Ebb sends no highlights or notes yet.
+
+### Notes
+
+A piano roll or a similar display can ask for every event sent to SuperDirt, whether or not its source is known:
+
+```json
+{"op": "notes", "on": true}
+{"ok": true}
+{"event": "note", "slot": "d1", "time": 1766431200.25, "dur": 0.5, "color": null, "s": "superpiano", "n": 3, "note": null}
+```
+
+`slot`, `time`, `dur` and `color` mean the same as in highlights, and `"on": false` and slow clients work the same way. A connection can ask for both.
+
+| field | meaning |
+|---|---|
+| `s` | the sound's name, or `null` |
+| `n` | the `n` control, or `null` |
+| `note` | the `note` control in semitones, where 0 is middle C, or `null` |
+
+SuperDirt uses `n` as the pitch for its synths when there is no `note`, as in `n("0 3").s("superpiano")`. For samples `n` picks the sample. Plink can't tell which names are synths, so the client decides. Controls such as `octave` and `speed` also change the pitch and aren't included. A chord sends a message per note, and an event SuperDirt can't play sends none.
 
 ### Problems while playing
 
