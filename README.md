@@ -167,6 +167,7 @@ d1 "0 2 4".scale(:minor).n.s("superpiano")
 - **Samples:** `jux jux_by chop striate slice splice loop_at fit chew`
 - **Notes:** `n note scale` (`:minor`, `"e:dorian"`, …), note names (`c a5 eb4 cs`), chords, `mirror`/`flip` (melodic inversion around a note: `n("0 4 7").mirror("g")`; `-pat` is `mirror(0)`)
 - **Controls:** every SuperDirt parameter (`s n speed gain pan room size cutoff hcutoff vowel orbit begin end legato …`), plus Strudel aliases (`lpf hpf lpq bpf sz dt dfb att rel …`). They work as methods (`.room(0.3)`), as top-level functions (`room "0 0.3"`), and as keys (`ctrl(s: "bd", room: 0.3)`).
+- **Orbits:** `d1` to `d12` each play on their own SuperDirt orbit, as in Tidal, so reverb and delay settings in one slot don't affect another. `cut` groups then work within a slot only. To share effects or a `cut` group, give the slots the same orbit, e.g. `.orbit(0)`.
 
 `fix`, `unfix` and `contrast` take the controls to match first, then the function or functions, so a block fits: `s("bd sn").fix(s: "sn") { it.speed(2) }`. Tidal puts the function first. `sew` and `stitch` take Tidal's order as top-level functions (`sew("1 0", a, b)`); as methods, `a.sew("1 0", b)` plays `a` where the pattern is true. `euclid_off` rotates left like Tidal's `euclidOff`, while `euclid_rot` follows Strudel and rotates right.
 
