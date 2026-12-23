@@ -11,6 +11,7 @@
 - Live highlights: over `plink --listen`, an editor can ask which words of mini-notation are sounding. The `color` control picks the highlight's color. A client can also ask for every note played, for a piano roll.
 - Playing on an Ebb pattern server: `plink --ebb [host:port]`, or `connect` in the REPL. Patterns go over as call trees (`Pattern#to_tree`), and REPL commands are sent to Ebb.
 - `mirror` (alias `flip`): melodic inversion. Each note is reflected around an axis note, C by default, so intervals change direction but keep their size. Used before `scale`, it inverts scale degrees instead. `-pat` now inverts notes around C rather than failing on control patterns.
+- Chord modifiers `'d2` (the second note from the top drops an octave, as in jazz "drop 2") and `'no5` (leaves out a chord degree; `'no1` gives a rootless voicing): `note("ef4'13'no1'no5'no11'd1")`.
 
 ### Changed
 

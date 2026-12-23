@@ -165,7 +165,8 @@ d1 "0 2 4".scale(:minor).n.s("superpiano")
 - **Random:** `rand irand perlin choose wchoose randcat/cycle_choose degrade degrade_by shuffle scramble seed`
 - **Signals:** `sine cosine saw isaw tri square` (bipolar versions end in `2`), `range range2 rangex run quantise qfloor qceil`
 - **Samples:** `jux jux_by chop striate slice splice loop_at fit chew`
-- **Notes:** `n note scale` (`:minor`, `"e:dorian"`, …), note names (`c a5 eb4 cs`), chords, `mirror`/`flip` (melodic inversion around a note: `n("0 4 7").mirror("g")`; `-pat` is `mirror(0)`)
+- **Notes:** `n note scale` (`:minor`, `"e:dorian"`, …), note names (`c a5 eb4 cs`), chords (`c'maj e4'min7`), `mirror`/`flip` (melodic inversion around a note: `n("0 4 7").mirror("g")`; `-pat` is `mirror(0)`)
+  - Chord modifiers apply left to right: `c'maj'i` (inversion, `'ii` for the second), `'o` (open: root an octave down), `'5` (play five notes), `'d2` (drop 2: the second note from the top moves down an octave), `'no5` (leave out the 5th; `'no1` gives a rootless chord)
 - **Controls:** every SuperDirt parameter (`s n speed gain pan room size cutoff hcutoff vowel orbit begin end legato …`), plus Strudel aliases (`lpf hpf lpq bpf sz dt dfb att rel …`). They work as methods (`.room(0.3)`), as top-level functions (`room "0 0.3"`), and as keys (`ctrl(s: "bd", room: 0.3)`).
 
 `fix`, `unfix` and `contrast` take the controls to match first, then the function or functions, so a block fits: `s("bd sn").fix(s: "sn") { it.speed(2) }`. Tidal puts the function first. `sew` and `stitch` take Tidal's order as top-level functions (`sew("1 0", a, b)`); as methods, `a.sew("1 0", b)` plays `a` where the pattern is true. `euclid_off` rotates left like Tidal's `euclidOff`, while `euclid_rot` follows Strudel and rotates right.
