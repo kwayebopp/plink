@@ -15,6 +15,7 @@
 
 ### Changed
 
+- `d1` to `d12` each play on their own SuperDirt orbit (0 to 11), as in Tidal. Until now every slot shared orbit 0, so the last `room` or `delay` setting applied to all of them. `cut` groups no longer work across slots; add `.orbit(0)` to both for the old behaviour.
 - `within` follows Tidal instead of Strudel: the function is applied to the whole pattern and its result cut to the window, which no longer includes its end. `within(0, 0.5, fast(2))` now plays double time in the first half only. Strudel's version is `within_split`.
 
 ### Fixed

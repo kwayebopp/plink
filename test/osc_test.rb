@@ -294,8 +294,22 @@ class SchedulerTest < Minitest::Test
     ev = Plink::Scheduler::Event.new(id: :d1, hap: s("bd:3").first_cycle.first, cycle: 0.0, cps: 0.5,
                                      delta: 2.0, time: 0.0)
     params = Plink::SuperDirt.params(ev)
-    assert_equal({ "_id_" => "d1", "cps" => 0.5, "cycle" => 0.0, "delta" => 2.0, "s" => "bd", "n" => 3 },
+    assert_equal({ "_id_" => "d1", "cps" => 0.5, "cycle" => 0.0, "delta" => 2.0, "orbit" => 0, "s" => "bd", "n" => 3 },
                  params.each_slice(2).to_h)
+  end
+
+  def test_each_slot_has_its_own_orbit
+    orbit = lambda do |id, pat|
+      ev = Plink::Scheduler::Event.new(id:, hap: pat.first_cycle.first, cycle: 0.0, cps: 0.5, delta: 2.0, time: 0.0)
+      params = Plink::SuperDirt.params(ev).each_slice(2)
+      assert_operator params.count { |k, _| k == "orbit" }, :<=, 1
+      params.to_h["orbit"]
+    end
+    assert_equal([0, 1, 11], %i[d1 d2 d12].map { orbit.call(it, s("bd")) })
+    assert_equal 1, orbit.call("d2", Plink.reify("bd"))
+    assert_equal([nil] * 4, %w[d13 d16 bass once_3].map { orbit.call(it, s("bd")) })
+    assert_equal 0, orbit.call(:d2, s("bd").orbit(0))
+    assert_equal 5, orbit.call(:bass, s("bd").orbit(5))
   end
 
   def test_end_to_end_udp

@@ -95,7 +95,7 @@ A piano roll or a similar display can ask for every event sent to SuperDirt, whe
 ```json
 {"op": "notes", "on": true}
 {"ok": true}
-{"event": "note", "slot": "d1", "time": 1766431200.25, "dur": 0.5, "color": null, "s": "superpiano", "n": 3, "note": null}
+{"event": "note", "slot": "d1", "time": 1766431200.25, "dur": 0.5, "color": null, "s": "superpiano", "n": 3, "note": null, "orbit": 0}
 ```
 
 `slot`, `time`, `dur` and `color` mean the same as in highlights, and `"on": false` and slow clients work the same way. A connection can ask for both.
@@ -105,6 +105,7 @@ A piano roll or a similar display can ask for every event sent to SuperDirt, whe
 | `s` | the sound's name, or `null` |
 | `n` | the `n` control, or `null` |
 | `note` | the `note` control in semitones, where 0 is middle C, or `null` |
+| `orbit` | the SuperDirt orbit it plays on: the pattern's own `orbit`, or else 0 to 11 for `d1` to `d12` and 0 for other slots. SuperDirt wraps numbers past its last orbit |
 
 SuperDirt uses `n` as the pitch for its synths when there is no `note`, as in `n("0 3").s("superpiano")`. For samples `n` picks the sample. Plink can't tell which names are synths, so the client decides. Controls such as `octave` and `speed` also change the pitch and aren't included. A chord sends a message per note, and an event SuperDirt can't play sends none.
 

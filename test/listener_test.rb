@@ -219,7 +219,7 @@ class ListenerTest < Minitest::Test
 
   def test_notes
     got = notes('d1 note("[0,4]*16").s("superpiano").color("red").legato(2).nudge(5)', 2)
-    assert_equal %w[event slot time dur color s n note], got.first.keys
+    assert_equal %w[event slot time dur color s n note orbit], got.first.keys
     assert_equal ["note", "d1", "superpiano", nil, "red"], got.first.values_at("event", "slot", "s", "n", "color")
     assert_equal [0, 4], got.map { it["note"] }.sort
     assert_in_delta Time.now.to_f + 5.2, got.first["time"], 0.3
@@ -229,6 +229,18 @@ class ListenerTest < Minitest::Test
   def test_notes_with_only_n_or_a_plain_name
     assert_equal ["bd", 3, nil], notes('d1 s("bd:3*32")', 1).first.values_at("s", "n", "note")
     assert_equal ["hh", nil, nil], notes('d1 "hh*32"', 1).first.values_at("s", "n", "note")
+  end
+
+  def test_notes_have_the_orbit
+    assert_equal 1, notes('d2 s("bd*32")', 1).first["orbit"]
+    @sched.slots.clear
+    assert_equal 4, notes('d3 s("bd*32").orbit(4)', 1).first["orbit"]
+    @sched.slots.clear
+    assert_equal 2, notes('d3 s("bd*32").orbit(2.7)', 1).first["orbit"]
+    @sched.slots.clear
+    assert_equal 0, notes('d3 s("bd*32").orbit("x")', 1).first["orbit"]
+    @sched.slots.clear
+    assert_equal 0, notes('d :bass, s("bd*32")', 1).first["orbit"]
   end
 
   # NaN can't be sent as JSON, and a number alone can't be played.
