@@ -64,6 +64,7 @@ In the REPL:
 | `hush` | stop everything |
 | `unhush` | bring back what `hush` stopped (slots played since keep their new pattern) |
 | `mute :d1`, `unmute :d1`, `solo :d2`, `unsolo` | mix |
+| `mix :d1, level: 0.8, filter: -0.4, reverb: 0.3, delay: 0.2` | a mixer strip: how loud the slot is, a filter and effect sends, whatever it plays. `mix :d1` shows it, `mix :d1, reset: true` clears it |
 | `cps 0.6`, `bpm 140` (4 beats per cycle), `cps` | set or get the tempo |
 | `once s("cp*4")` | play one cycle, once |
 | `show pattern, 2` | print the events of the first 2 cycles |

@@ -125,6 +125,21 @@ module Plink
       send_solo
     end
 
+    def solo_only(*ids)
+      @solo = ids
+      send_solo
+    end
+
+    # Sets a strip in Ebb's mixer. Ebb doesn't tell what it was.
+    def mix(id, reset: false, **settings)
+      settings = Mixer.check(settings)
+      settings = Mixer::DEFAULTS.merge(settings) if reset
+      raise Error, "mix: can't read Ebb's mixer from here; give the settings to change" if settings.empty?
+
+      request("mix", slot: id.to_s, **settings)
+      settings
+    end
+
     def cps=(value)
       request("setcps", value: value.to_f)
       @cps = value

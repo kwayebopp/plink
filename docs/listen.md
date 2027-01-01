@@ -10,7 +10,7 @@ Plink makes a new token each time it starts and writes it to `~/.local/state/pli
 
 ## Messages
 
-[Ebb](https://github.com/kwayebopp/ebb) uses the same evaluation replies, highlights, notes and problem messages, so one editor client works with both. This page is the shared description, so change both projects together. How they connect differs: Ebb never runs code sent to its port, and its docs describe how to evaluate there.
+[Ebb](https://github.com/kwayebopp/ebb) uses the same evaluation replies, highlights, notes, mixer and problem messages, so one editor client works with both. This page is the shared description, so change both projects together. How they connect differs: Ebb never runs code sent to its port, and its docs describe how to evaluate there.
 
 One JSON object per line, in both directions. A request may carry an `id`, which its reply repeats.
 
@@ -108,6 +108,49 @@ A piano roll or a similar display can ask for every event sent to SuperDirt, whe
 | `orbit` | the SuperDirt orbit it plays on: the pattern's own `orbit`, or else 0 to 11 for `d1` to `d12` and 0 for other slots. SuperDirt wraps numbers past its last orbit |
 
 SuperDirt uses `n` as the pitch for its synths when there is no `note`, as in `n("0 3").s("superpiano")`. For samples `n` picks the sample. Plink can't tell which names are synths, so the client decides. Controls such as `octave` and `speed` also change the pitch and aren't included. A chord sends a message per note, and an event SuperDirt can't play sends none.
+
+### Mixer
+
+Every slot has a strip of four settings, which change its events before SuperDirt gets them. They belong to the slot's name, so they can be set before it plays, and they stay when its pattern changes and through mute, solo, `hush` and `unhush`.
+
+| setting | range | default | what it does to each event |
+|---|---|---|---|
+| `level` | 0 to 1.5 | 1 | multiplies `gain`. At 0 the event isn't sent, so there are no highlights or notes for it either |
+| `filter` | -1 to 1 | 0 | below 0 takes away highs, above 0 takes away lows. Sets `djf` to `(filter + 1) / 2`, in place of the pattern's own. At 0 the pattern's own `djf` stays |
+| `reverb` | 0 to 1 | 0 | adds to `room`, up to 1. `size` is 0.7 if the event has none |
+| `delay` | 0 to 1 | 0 | adds to `delay`, up to 1. Without a `delaytime` the echoes are 3/16 of a cycle apart, and without a `delayfeedback` it is 0.5 |
+
+To change a strip, send the settings to change. Numbers outside a range are moved to its end:
+
+```json
+{"op": "mix", "slot": "d1", "level": 0.8, "filter": -0.4}
+{"ok": true}
+```
+
+Mute and solo take slots that have a pattern. `mute` and `unmute` also take `"all"`, and an empty list ends solo:
+
+```json
+{"op": "mute", "slot": "d1"}
+{"op": "unmute", "slot": "all"}
+{"op": "solo", "slots": ["d1", "d2"]}
+```
+
+To draw a mixer, ask for its state:
+
+```json
+{"op": "mix", "on": true}
+{"ok": true}
+{"event": "mix", "slots": [{"slot": "d1", "muted": false, "solo": false, "level": 0.8, "filter": -0.4, "reverb": 0, "delay": 0}]}
+```
+
+The event comes once after the reply, then after each change, whoever made it: a strip, mute, solo, or a slot that starts or stops. It always lists every slot that has a pattern, muted ones too, but not `once`: `d1`, `d2` and so on, then the other names. A client that reads slowly skips states, but always gets the last one. `"on": false` stops it.
+
+Things to know:
+
+- A change is heard from the next events on, up to 0.3 seconds later in Plink. Notes that already sound don't change.
+- Reverb and delay belong to an orbit in SuperDirt. Slots that share one, by setting `orbit` or as `d13` to `d16` do, change each other's sends: the last event's settings count for all of them.
+- SuperDirt's `djf` always has a filter at 10 kHz or below when it is on, so moving `filter` from 0 dulls the sound a little, in both directions. It needs SuperCollider's sc3-plugins.
+- `once` has no strip. Plink playing on Ebb passes `mix`, `mute` and `solo` on, but sends no `mix` events.
 
 ### Problems while playing
 

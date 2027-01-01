@@ -88,6 +88,15 @@ module Plink
       def unmute(*ids) = REPL.scheduler.unmute(*ids) && ids
       def solo(*ids) = REPL.scheduler.solo(*ids) && ids
       def unsolo(*ids) = REPL.scheduler.unsolo(*ids) && ids
+
+      # A slot's mixer strip: mix :d1, level: 0.8, filter: -0.4, reverb: 0.3, delay: 0.2
+      # changes the given settings, mix :d1 shows them, mix :d1, reset: true clears them.
+      def mix(id, **)
+        REPL.scheduler.mix(id, **)
+      rescue Ebb::Error => e
+        REPL.report(e)
+      end
+
       def silence_slot(id) = REPL.scheduler.remove(id)
 
       # cps(0.6) sets, cps gets. bpm assumes 4 beats per cycle.

@@ -103,6 +103,16 @@ class EbbClientTest < Minitest::Test
                  requests.map { [it["op"], it["slot"] || it["slots"] || it["value"]] })
   end
 
+  def test_mix
+    @ebb.mix(:d1, level: 2)
+    @ebb.mix(:d1, reset: true, delay: 1)
+    @ebb.solo_only(:d3)
+    reset = { "level" => 1, "filter" => 0, "reverb" => 0, "delay" => 1 }
+    assert_equal([{ "level" => 1.5 }, reset, { "slots" => ["d3"] }], requests.map { it.except("id", "op", "slot") })
+    assert_raises(Plink::Ebb::Error) { @ebb.mix(:d1) }
+    assert_raises(ArgumentError) { @ebb.mix(:d1, level: "x") }
+  end
+
   def test_tempo_from_ping
     assert_nil @ebb.cps
     @ebb.ping

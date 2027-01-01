@@ -13,6 +13,8 @@
 - `mirror` (alias `flip`): melodic inversion. Each note is reflected around an axis note, C by default, so intervals change direction but keep their size. Used before `scale`, it inverts scale degrees instead. `-pat` now inverts notes around C rather than failing on control patterns.
 - Chord modifiers `'d2` (the second note from the top drops an octave, as in jazz "drop 2") and `'no5` (leaves out a chord degree; `'no1` gives a rootless voicing): `note("ef4'13'no1'no5'no11'd1")`.
 
+- Mixer strips: `mix :d1, level: 0.8, filter: -0.4, reverb: 0.3, delay: 0.2` changes everything a slot plays, and stays when its pattern changes. Over `plink --listen`, an editor can set strips, mute and solo, and follow every change. See `docs/listen.md`.
+
 ### Changed
 
 - `d1` to `d12` each play on their own SuperDirt orbit (0 to 11), as in Tidal. Until now every slot shared orbit 0, so the last `room` or `delay` setting applied to all of them. `cut` groups no longer work across slots; add `.orbit(0)` to both for the old behaviour.

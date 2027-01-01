@@ -78,6 +78,8 @@ module Plink
       @last_cycle = nil
       @solo = []
       @hushed = nil
+      @strips = {}
+      @watchers = []
     end
 
     def cps = @clock.cps
@@ -93,7 +95,7 @@ module Plink
     def set(id, pattern)
       pattern = Plink.reify(pattern)
       check(pattern)
-      @lock.synchronize do
+      changing do
         slot = (@slots[id] ||= Slot.new(nil, []))
         if slot.pattern
           slot.history.push(slot.pattern)
@@ -104,12 +106,12 @@ module Plink
       pattern
     end
 
-    def remove(id) = @lock.synchronize { @slots.delete(id) }
+    def remove(id) = changing { @slots.delete(id) }
 
     # Silences every slot. The slots (with their history) and solo are kept,
     # for #unhush. Hushing again while silent keeps the first snapshot.
     def hush
-      @lock.synchronize do
+      changing do
         @hushed = { slots: @slots.dup, solo: @solo.dup } unless @slots.empty? && @hushed
         @slots.clear
         @solo.clear
@@ -120,7 +122,7 @@ module Plink
     # keeps its new pattern; solo comes back only if none is set now.
     # Returns false when there's nothing to restore.
     def unhush
-      @lock.synchronize do
+      changing do
         return false unless @hushed
 
         @hushed[:slots].each { |id, slot| @slots[id] ||= slot }
@@ -130,10 +132,47 @@ module Plink
       end
     end
 
-    def mute(*ids) = @lock.synchronize { ids.each { @slots[it]&.muted = true } }
-    def unmute(*ids) = @lock.synchronize { ids.each { @slots[it]&.muted = false } }
-    def solo(*ids) = @lock.synchronize { @solo |= ids }
-    def unsolo(*ids) = @lock.synchronize { ids.empty? ? @solo.clear : @solo -= ids }
+    def mute(*ids) = changing { ids.each { @slots[it]&.muted = true } }
+    def unmute(*ids) = changing { ids.each { @slots[it]&.muted = false } }
+    def solo(*ids) = changing { @solo |= ids }
+    def unsolo(*ids) = changing { ids.empty? ? @solo.clear : @solo -= ids }
+    # Solo these slots and no others.
+    def solo_only(*ids) = changing { @solo = ids }
+
+    # Changes the given settings of a slot's mixer strip, after going back to
+    # the defaults with +reset+. Returns the strip. It belongs to the slot's
+    # name, so it can be set before the slot plays, and only #mix changes it.
+    def mix(id, reset: false, **settings)
+      settings = Mixer.check(settings)
+      name = id.to_s
+      return @lock.synchronize { strip(name) } if settings.empty? && !reset
+
+      changing { @strips[name] = (reset ? Mixer::DEFAULTS : strip(name)).merge(settings).freeze }
+    end
+
+    # What a mixer shows: every slot with a pattern, and its strip. First d1,
+    # d2 and so on, then the other names.
+    def mixer
+      slots = @lock.synchronize do
+        @slots.filter_map do |id, slot|
+          name = Plink.slot_name(id) or next
+          { slot: name, muted: slot.muted ? true : false, solo: @solo.include?(id), **strip(name) }
+        end
+      end
+      slots.sort_by do |strip|
+        number = strip[:slot][/\Ad(\d+)\z/, 1]
+        [number ? 0 : 1, number.to_i, strip[:slot]]
+      end
+    end
+
+    # Calls the block after each change that #mixer may show, on the thread
+    # that made it. Returns the handler, for #unwatch.
+    def watch(&handler)
+      @watchers += [handler]
+      handler
+    end
+
+    def unwatch(handler) = @watchers -= [handler]
 
     def playing? = !@thread.nil?
 
@@ -171,12 +210,19 @@ module Plink
       return if to <= from
 
       wall_offset = ::Time.now.to_f - @clock.now
-      active = @lock.synchronize { @slots.select { |id, s| !s.muted && (@solo.empty? || @solo.include?(id)) } }
-      active.each do |id, slot|
+      active = @lock.synchronize do
+        @slots.select { |id, s| !s.muted && (@solo.empty? || @solo.include?(id)) }
+              .map { |id, s| [id, s, strip(Plink.slot_name(id))] }
+      end
+      active.each do |id, slot, strip|
         haps = query_slot(id, slot, from, to)
         haps.each do |hap|
           next unless hap.onset?
 
+          value = Mixer.apply(strip, hap.value)
+          next if value.nil? && !hap.value.nil?
+
+          hap = hap.set_value(value) unless value.equal?(hap.value)
           onset = hap.whole.begin
           event = Event.new(
             id: id, hap: hap, cycle: onset.to_f, cps: @clock.cps,
@@ -193,6 +239,16 @@ module Plink
     end
 
     private
+
+    # For use inside @lock. `once` (no name) has no strip.
+    def strip(name) = @strips.fetch(name, Mixer::DEFAULTS)
+
+    # Runs the block inside @lock, then tells the watchers outside it.
+    def changing(&)
+      result = @lock.synchronize(&)
+      @watchers.each(&:call)
+      result
+    end
 
     # The slot's haps for [from, to). If its pattern raises, the slot goes
     # back to its previous pattern and plays that for the same span (no gap,
@@ -212,7 +268,11 @@ module Plink
       end
       what = "#{e.class}: #{e.message}"
       problem(:failed, id, "#{what}; back to its previous pattern") if fell_back == true
-      return [].tap { problem(:stopped, id, what) } unless fell_back
+      unless fell_back
+        @watchers.each(&:call)
+        problem(:stopped, id, what)
+        return []
+      end
 
       retry
     end
