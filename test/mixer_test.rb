@@ -98,6 +98,11 @@ class MixerTest < Minitest::Test
     assert_equal [{ slot: "d1", muted: true, solo: true, level: 0.5, filter: 0, reverb: 0, delay: 0 }], @sched.mixer
   end
 
+  def test_slots_come_in_order
+    %i[bass d10 acid d2 d1].each { @sched.set(it, s("bd")) }
+    assert_equal(%w[d1 d2 d10 acid bass], @sched.mixer.map { it[:slot] })
+  end
+
   def test_watchers_hear_of_every_change
     count = 0
     handler = @sched.watch { count += 1 }

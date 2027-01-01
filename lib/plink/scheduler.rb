@@ -150,13 +150,18 @@ module Plink
       changing { @strips[name] = (reset ? Mixer::DEFAULTS : strip(name)).merge(settings).freeze }
     end
 
-    # What a mixer shows: every slot with a pattern, and its strip.
+    # What a mixer shows: every slot with a pattern, and its strip. First d1,
+    # d2 and so on, then the other names.
     def mixer
-      @lock.synchronize do
+      slots = @lock.synchronize do
         @slots.filter_map do |id, slot|
           name = Plink.slot_name(id) or next
           { slot: name, muted: slot.muted ? true : false, solo: @solo.include?(id), **strip(name) }
         end
+      end
+      slots.sort_by do |strip|
+        number = strip[:slot][/\Ad(\d+)\z/, 1]
+        [number ? 0 : 1, number.to_i, strip[:slot]]
       end
     end
 

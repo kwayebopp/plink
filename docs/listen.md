@@ -143,7 +143,7 @@ To draw a mixer, ask for its state:
 {"event": "mix", "slots": [{"slot": "d1", "muted": false, "solo": false, "level": 0.8, "filter": -0.4, "reverb": 0, "delay": 0}]}
 ```
 
-The event comes once after the reply, then after each change, whoever made it: a strip, mute, solo, or a slot that starts or stops. It always lists every slot that has a pattern, muted ones too, but not `once`. Their order means nothing. A client that reads slowly skips states, but always gets the last one. `"on": false` stops it.
+The event comes once after the reply, then after each change, whoever made it: a strip, mute, solo, or a slot that starts or stops. It always lists every slot that has a pattern, muted ones too, but not `once`: `d1`, `d2` and so on, then the other names. A client that reads slowly skips states, but always gets the last one. `"on": false` stops it.
 
 Things to know:
 
