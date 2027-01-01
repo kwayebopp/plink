@@ -261,6 +261,93 @@ class ListenerTest < Minitest::Test
     assert_equal %w[highlight highlight], Array.new(2) { receive(sock)["event"] }
   end
 
+  def strips(sock) = receive(sock).then { |msg| [msg["event"], msg["slots"]] }
+
+  def test_mixer_events
+    sock = client
+    run_code('d1 s("bd"); d :bass, s("bd"); once s("cp")', sock:)
+    assert_equal({ "id" => 3, "ok" => true }, ask(sock, id: 3, op: "mix", on: true))
+    fresh = { "muted" => false, "solo" => false, "level" => 1, "filter" => 0, "reverb" => 0, "delay" => 0 }
+    d1, bass = %w[d1 bass].map { { "slot" => it, **fresh } }
+    assert_equal ["mix", [d1, bass]], strips(sock)
+    assert_equal({ "ok" => true }, ask(sock, op: "mix", slot: "d1", level: 0.8))
+    assert_equal ["mix", [d1 = d1.merge("level" => 0.8), bass]], strips(sock)
+    assert ask(client, op: "solo", slots: ["bass"])["ok"]
+    assert_equal ["mix", [d1, bass = bass.merge("solo" => true)]], strips(sock)
+    run_code("mute :d1", sock:)
+    assert_equal ["mix", [d1.merge("muted" => true), bass]], strips(sock)
+    assert ask(sock, op: "unmute", slot: "all")["ok"]
+    assert_equal ["mix", [d1, bass]], strips(sock)
+    @sched.remove(:bass)
+    assert_equal ["mix", [d1]], strips(sock)
+    @sched.hush
+    assert_equal ["mix", []], strips(sock)
+  end
+
+  def test_mixer_events_only_for_changes_and_while_asked
+    sock = client
+    run_code('d1 s("bd")', sock:)
+    ask(sock, op: "mix", on: true)
+    receive(sock)
+    @sched.mix(:d1, level: 1)
+    @sched.mix(:d2, level: 0.5)
+    @sched.set(:d1, Plink.reify("sn").s)
+    assert_nothing_sent(sock)
+    ask(sock, op: "mix", on: true)
+    assert_equal "mix", receive(sock)["event"], "asking again sends it again"
+    assert ask(sock, op: "mix", on: false)["ok"]
+    @sched.mute(:d1)
+    assert_nothing_sent(sock)
+  end
+
+  def test_a_slot_that_stops_by_itself_leaves_the_mixer
+    sock = client
+    ask(sock, op: "mix", on: true)
+    receive(sock)
+    @sched.set(:d1, Plink::Pattern.new { |st| st.span.begin.zero? ? [] : raise("boom") })
+    assert_equal "d1", receive(sock)["slots"].first["slot"]
+    capture_io { @sched.send(:query_slot, :d1, @sched.slots[:d1], 1.0, 2.0) }
+    assert_equal([["mix", []], ["stopped", nil]], Array.new(2) { receive(sock).values_at("event", "slots") })
+  end
+
+  # A fader in motion, and a client that doesn't read for a while.
+  def test_the_last_mixer_state_arrives_at_a_slow_client
+    sock = client
+    64.times { |i| @sched.set(:"slot#{i}", Plink.silence) }
+    ask(sock, op: "mix", on: true)
+    4000.times { |i| @sched.mix(:slot0, level: i / 4000.0) }
+    @sched.mix(:slot0, level: 1.25)
+    count = 0
+    count += 1 until receive(sock)["slots"].first["level"] > 1
+    assert_operator count, :<, 4000
+    assert_nothing_sent(sock)
+  end
+
+  def test_level_zero_sends_no_notes
+    sock = client
+    ask(sock, op: "notes", on: true)
+    ask(sock, op: "mix", slot: "d1", level: 0)
+    run_code('d1 s("bd*32")', sock:)
+    assert_nothing_sent(sock)
+    ask(sock, op: "mix", slot: "d1", level: 0.01)
+    assert_equal "note", receive(sock)["event"]
+  end
+
+  def test_bad_mixer_requests
+    sock = client
+    run_code('once s("cp")', sock:)
+    { { op: "mix" } => /on must be/, { op: "mix", slot: "d1" } => /at least one/, { op: "mix", slot: 1 } => /name/,
+      { op: "mix", slot: "d1", level: "1" } => /level must be a number/, { op: "mute", slot: "d9" } => /no slot "d9"/,
+      { op: "mute" } => /no slot nil/, { op: "solo", slots: "d1" } => /list/,
+      { op: "solo", slots: ["d9"] } => /no slot "d9"/ }.each do |req, error|
+      reply = ask(sock, id: 1, **req)
+      assert_equal [1, false], reply.values_at("id", "ok")
+      assert_match error, reply["error"]
+    end
+    refute ask(client(token: nil), op: "mix", slot: "d1", level: 0)["ok"]
+    assert_equal 1, @sched.mix(:d1)[:level]
+  end
+
   def test_errors_keep_their_lines_with_a_gen
     reply = run_code("d1 s(\"bd\")\nd2 s(\"bd [\")", source: "set.rb", line: 10, gen: 1)
     assert_equal 11, reply["errors"].first["line"]

@@ -32,6 +32,7 @@ module Plink
     MAX_FEED_WAITING = 500
     # What a client can ask to be sent, and the method that makes the message.
     FEEDS = { "highlights" => :highlight, "notes" => :note }.freeze
+    MIXER_OPS = %w[mix mute unmute solo].freeze
 
     class Error < StandardError; end
 
@@ -44,10 +45,14 @@ module Plink
 
       def initialize(sock)
         @feeds = []
+        @mixer_lock = Mutex.new
         @sock = sock
         @queue = Queue.new
         @writer = Thread.new do
           while (msg = @queue.pop)
+            msg = mixer_message if msg == :mixer
+            next unless msg
+
             @sock.write("#{JSON.generate(msg)}\n")
           end
         rescue IOError, SystemCallError
@@ -59,6 +64,30 @@ module Plink
 
       def send(msg, max: MAX_WAITING)
         @queue << msg if @queue.size < max
+      rescue ClosedQueueError
+        nil
+      end
+
+      # Sends the mixer now and after each #mixer_changed. The block gives its state.
+      def watch_mixer(&state)
+        @mixer_lock.synchronize do
+          @mixer = state
+          @mixer_sent = nil
+        end
+        mixer_changed
+      end
+
+      def unwatch_mixer = @mixer_lock.synchronize { @mixer = nil }
+
+      # Only a mark is queued, once, and the state is read when its turn comes:
+      # a slow client skips states but always gets the last one.
+      def mixer_changed
+        @mixer_lock.synchronize do
+          return if @mixer.nil? || @mixer_waiting
+
+          @mixer_waiting = true
+          @queue << :mixer
+        end
       rescue ClosedQueueError
         nil
       end
@@ -81,6 +110,19 @@ module Plink
         @queue.close
         @writer.kill
         @sock.close
+      end
+
+      private
+
+      def mixer_message
+        @mixer_lock.synchronize do
+          @mixer_waiting = false
+          state = @mixer&.call
+          next if state.nil? || state == @mixer_sent
+
+          @mixer_sent = state
+          { event: "mix", slots: state }
+        end
       end
     end
 
@@ -113,8 +155,9 @@ module Plink
       @handler = Plink.on_event { |event| broadcast(event) }
       @announcer = method(:announce)
       @scheduler = REPL.scheduler
-      # Ebb's client has no outputs: Ebb sends its own.
+      # Ebb's client has no outputs and no mixer: Ebb sends its own.
       @scheduler.outputs << @announcer if @scheduler.respond_to?(:outputs)
+      @watcher = @scheduler.watch { mixer_changed } if @scheduler.respond_to?(:watch)
       @thread = Thread.new do
         loop do
           sock = @server.accept
@@ -129,6 +172,7 @@ module Plink
     def stop
       Plink.off_event(@handler)
       @scheduler.outputs.delete(@announcer) if @scheduler.respond_to?(:outputs)
+      @scheduler.unwatch(@watcher) if @watcher
       @server.close
       @thread&.join(1)
       @lock.synchronize { @clients.dup }.each(&:close)
@@ -148,6 +192,8 @@ module Plink
     def broadcast(event)
       @lock.synchronize { @clients.select(&:authed) }.each { it.send(event) }
     end
+
+    def mixer_changed = @lock.synchronize { @clients.dup }.each(&:mixer_changed)
 
     # A scheduler output, called ahead of the sound for each event: tells the
     # clients that asked what is about to sound.
@@ -206,7 +252,8 @@ module Plink
       client = Client.new(sock)
       @lock.synchronize { @clients << client }
       while (line = client.read)
-        client.send(answer(client, line))
+        reply = answer(client, line)
+        client.send(reply) if reply
         break unless client.authed
       end
     rescue Error => e
@@ -237,11 +284,68 @@ module Plink
     end
 
     def operate(client, req)
-      return failure(req, "unknown op #{req['op'].inspect} (try #{FEEDS.keys.join(', ')})") unless FEEDS.key?(req["op"])
-      return failure(req, "on must be true or false") unless [true, false].include?(req["on"])
+      case req["op"]
+      when *FEEDS.keys then feed(client, req)
+      when "mix" then req.key?("slot") ? mix(req) : follow_mixer(client, req)
+      when "mute", "unmute" then mute(req)
+      when "solo" then solo(req)
+      else failure(req, "unknown op #{req['op'].inspect} (try #{[*FEEDS.keys, *MIXER_OPS].join(', ')})")
+      end
+    rescue ArgumentError, Ebb::Error => e
+      failure(req, e.message)
+    end
 
-      @lock.synchronize { req["on"] ? client.feeds.push(req["op"]).uniq! : client.feeds.delete(req["op"]) }
+    def feed(client, req)
+      on = switch(req)
+      @lock.synchronize { on ? client.feeds.push(req["op"]).uniq! : client.feeds.delete(req["op"]) }
       with_id(req, ok: true)
+    end
+
+    def switch(req)
+      [true, false].include?(req["on"]) ? req["on"] : raise(ArgumentError, "on must be true or false")
+    end
+
+    # The reply goes first, so the first mix event always comes after it.
+    def follow_mixer(client, req)
+      on = switch(req)
+      unless @scheduler.respond_to?(:mixer) && @scheduler.equal?(REPL.scheduler)
+        raise ArgumentError, "mix: plink is playing on Ebb, so ask Ebb for its mixer"
+      end
+
+      client.unwatch_mixer unless on
+      client.send(with_id(req, ok: true))
+      client.watch_mixer { @scheduler.mixer } if on
+      nil
+    end
+
+    def mix(req)
+      name = req["slot"]
+      raise ArgumentError, "mix: slot must be a slot's name" unless name.is_a?(String) && !name.empty?
+
+      settings = req.slice(*Mixer::RANGES.keys.map(&:to_s)).transform_keys(&:to_sym)
+      raise ArgumentError, "mix: give at least one of #{Mixer::RANGES.keys.join(', ')}" if settings.empty?
+
+      REPL.scheduler.mix(name, **settings)
+      with_id(req, ok: true)
+    end
+
+    def mute(req)
+      ids = req["slot"] == "all" ? REPL.scheduler.slots.keys : [playing(req["slot"])]
+      REPL.scheduler.public_send(req["op"], *ids)
+      with_id(req, ok: true)
+    end
+
+    def solo(req)
+      raise ArgumentError, "solo: slots must be a list of names" unless req["slots"].is_a?(Array)
+
+      REPL.scheduler.solo_only(*req["slots"].map { playing(it) })
+      with_id(req, ok: true)
+    end
+
+    # The id of the slot with this name: :bass for d(:bass), "bass" for d("bass").
+    def playing(name)
+      REPL.scheduler.slots.keys.find { name && Plink.slot_name(it) == name } or
+        raise ArgumentError, "no slot #{name.inspect} is playing"
     end
 
     def invalid(req)
